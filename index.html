@@ -3,88 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Komunikator</title>
+<title>Messaggio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H28L16 58v-10h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%232563eb'/%3E%3Cpath d='M19 37V18l13 13 13-13v19' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #f4f5f7; --panel: #fff; --text: #1c1e21; --muted: #6b7280;
     --line: #e5e7eb; --accent: #2563eb; --mine: #2563eb; --mine-text: #fff; --other: #eef0f3;
-    --dm: #7c3aed; --dm-soft: #f1eafe;
+    --dm: #7c3aed; --dm-soft: #f1eafe; --online: #22c55e; --offline: #c4c8cf; --unread: #ef4444;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #111317; --panel: #1a1d22; --text: #e8eaed; --muted: #9aa0a6;
-            --line: #2a2e35; --other: #262a31; --dm-soft: #2a2140; }
+            --line: #2a2e35; --other: #262a31; --dm-soft: #2a2140; --offline: #4b5058; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; }
-  .login { margin: auto; background: var(--panel); padding: 28px; border-radius: 14px;
-           border: 1px solid var(--line); width: min(360px, 92vw); }
-  .login h1 { margin: 0 0 4px; font-size: 22px; }
-  .login p { margin: 0 0 18px; color: var(--muted); }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
   input, select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
           background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
-  .login input { width: 100%; }
   input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
   button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent);
            color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-  button.icon { background: transparent; color: var(--text); padding: 8px; font-size: 20px; line-height: 1;
-                min-width: 42px; }
+  button:disabled { opacity: .6; cursor: default; }
+  button.icon { background: transparent; color: var(--text); padding: 8px; font-size: 20px; line-height: 1; min-width: 42px; }
   button.icon:hover { background: var(--other); }
-  .login button { width: 100%; margin-top: 18px; }
-  .login button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); margin-top: 8px; }
-  .login .err { color: #dc2626; font-size: 14px; margin: 12px 0 0; min-height: 1em; }
-  .login .switch { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
-  .login .switch a { color: var(--accent); cursor: pointer; }
-  [hidden] { display: none !important; }
-  header .right { display: flex; align-items: center; gap: 12px; }
-  .lobby { margin: auto; width: min(560px, 94vw); padding: 24px 0; max-height: 100%; overflow-y: auto; }
-  .lobby .top { display: flex; justify-content: space-between; align-items: center; margin: 0 4px 16px; }
-  .lobby .top h1 { font-size: 22px; margin: 0; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
-  .card h2 { font-size: 16px; margin: 0 0 4px; }
-  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
-  .card .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .card .row input { flex: 1 1 140px; min-width: 0; }
-  .card .err { color: #dc2626; font-size: 14px; margin: 8px 0 0; }
-  .card .err:empty { display: none; }
-  .code-input { text-transform: uppercase; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; }
-  .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-  #roomList { list-style: none; margin: 8px 0 0; padding: 0; }
-  #roomList li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 -12px; border-radius: 10px; cursor: pointer; }
-  #roomList li:hover { background: var(--other); }
-  #roomList .rname { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #roomList .rmeta { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  #roomList .empty { cursor: default; color: var(--muted); }
-  #roomList .empty:hover { background: none; }
   .ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
   .ghost:hover { background: var(--other); }
   .ghost.danger:hover { color: #dc2626; border-color: #dc2626; }
-  .code-chip { font-family: ui-monospace, Menlo, monospace; letter-spacing: .12em; font-size: 13px; font-weight: 600;
-               background: var(--other); color: var(--text); padding: 4px 8px; border-radius: 8px; }
-  header .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  header .left b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #myRooms li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #myRooms li:hover { background: var(--other); }
-  #myRooms li.current { background: var(--other); font-weight: 600; }
-  aside .ghost { width: 100%; margin-bottom: 20px; }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
-           padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 20; }
-  header .logout { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
+  .small { padding: 5px 10px; font-size: 13px; }
+  .err { color: #dc2626; font-size: 14px; margin: 8px 0 0; }
+  .err:empty { display: none; }
+
+  /* marka */
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  .logo { width: 30px; height: 30px; flex: none; }
+
+  /* logowanie */
+  .login { margin: auto; background: var(--panel); padding: 28px; border-radius: 14px;
+           border: 1px solid var(--line); width: min(360px, 92vw); }
+  .login .brand { margin-bottom: 6px; }
+  .login p { margin: 0 0 18px; color: var(--muted); }
+  .login input { width: 100%; }
+  .login button { width: 100%; margin-top: 18px; }
+  .login .err { margin-top: 12px; }
+  .login .switch { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .login .switch a { color: var(--accent); cursor: pointer; }
+
+  /* lobby */
+  .lobby { margin: auto; width: min(560px, 94vw); padding: 24px 0; max-height: 100%; overflow-y: auto; }
+  .lobby .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 4px 16px; }
+  .lobby .hello { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row input { flex: 1 1 140px; min-width: 0; }
+  .code-input { text-transform: uppercase; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; }
+  .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 -12px; border-radius: 10px; cursor: pointer; }
+  .list li:hover { background: var(--other); }
+  .list .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .list .empty { cursor: default; color: var(--muted); font-size: 14px; }
+  .list .empty:hover, .list .request:hover { background: none; }
+  .list .request { cursor: default; background: var(--dm-soft) !important; margin: 0 -12px 6px; }
+  .list .request span { flex: 1; }
+  #friendList:empty, #requestList:empty { display: none; }
+  #friendForm { margin-top: 12px; }
+
+  /* kropki */
+  .status { width: 9px; height: 9px; border-radius: 50%; background: var(--offline); flex: none; }
+  .status.on { background: var(--online); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--unread); flex: none; }
+  .list .name .dot { display: inline-block; margin-left: 8px; vertical-align: middle; }
+  .list .name.unread { font-weight: 700; }
+
+  /* czat */
   .app { display: none; flex: 1; min-width: 0; }
-  aside { width: 220px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; }
+  aside { width: 230px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; flex: none; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
-  aside ul { list-style: none; padding: 0; margin: 0 0 20px; }
-  #users li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
-  #users li:hover { background: var(--other); }
-  #users li.me { cursor: default; background: none; }
-  #users li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex: none; }
-  #users li .dm-hint { margin-left: auto; font-size: 12px; color: var(--muted); }
+  aside ul { list-style: none; padding: 0; margin: 0 0 18px; }
+  aside li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  aside li span.n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  aside li:hover { background: var(--other); }
+  aside li.current { background: var(--other); font-weight: 600; }
+  aside li.me, aside li.plain { cursor: default; background: none; }
+  aside li .dm-hint { font-size: 12px; color: var(--muted); }
+  aside .ghost { width: 100%; margin-bottom: 20px; }
   aside .tip { font-size: 12px; color: var(--muted); }
+  aside ul:empty::after { content: "—"; color: var(--muted); font-size: 13px; padding: 0 8px; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
-  header { padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+  header { padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
            display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  header b { font-size: 17px; }
+  header .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  header .left b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .right { display: flex; align-items: center; gap: 12px; }
+  #toLobby { position: relative; }
+  #toLobby .dot { position: absolute; top: -3px; right: -3px; border: 2px solid var(--panel); width: 12px; height: 12px; }
+  .code-chip { font-family: ui-monospace, Menlo, monospace; letter-spacing: .12em; font-size: 13px; font-weight: 600;
+               background: var(--other); color: var(--text); padding: 4px 8px; border-radius: 8px; cursor: pointer; }
   #status { font-size: 13px; color: var(--muted); }
   #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
   .msg { max-width: 70%; align-self: flex-start; }
@@ -92,7 +111,8 @@
   .msg .bubble { background: var(--other); padding: 8px 12px; border-radius: 16px;
                  white-space: pre-wrap; word-wrap: break-word; display: inline-block; text-align: left; max-width: 100%; }
   .msg .bubble img { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; cursor: zoom-in; }
-  .msg .bubble img + span { display: block; margin-top: 6px; }
+  .msg .bubble img + span, .msg .bubble .gone + span { display: block; margin-top: 6px; }
+  .msg .bubble .gone { display: block; font-style: italic; opacity: .85; }
   .msg .bubble.big { font-size: 40px; line-height: 1.15; background: none !important; padding: 0 4px; }
   .msg .bubble.photo { padding: 4px; }
   .msg time { font-size: 11px; color: var(--muted); margin-left: 6px; }
@@ -117,25 +137,35 @@
   #viewer.open { display: flex; }
   #viewer img { max-width: 95vw; max-height: 95vh; border-radius: 8px; }
   #uploading { font-size: 13px; color: var(--muted); display: none; width: 100%; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; text-align: center; }
   @media (max-width: 640px) {
     aside { display: none; } .msg { max-width: 85%; }
     #emojiPanel { grid-template-columns: repeat(7, 40px); }
     #to { max-width: 120px; }
     header { padding: 10px 12px; } #status { display: none; }
+    #text { flex-basis: 120px; }
+    .lobby .top { flex-wrap: wrap; }
+    .brand { font-size: 20px; }
   }
 </style>
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 64 64">
+    <path d="M12 6h40a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H28L16 58v-10h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#2563eb"/>
+    <path d="M19 37V18l13 13 13-13v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
 <form class="login" id="login" hidden>
-  <h1>Komunikator</h1>
-  <div id="authFields">
-    <p id="authIntro">Zaloguj się nickiem i hasłem.</p>
-    <label for="nick">Nick</label>
-    <input id="nick" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false">
-    <label for="password">Hasło</label>
-    <input id="password" type="password" maxlength="200" autocomplete="current-password">
-  </div>
+  <h1 class="brand"><svg class="logo"><use href="#logo"/></svg>Messaggio</h1>
+  <p id="authIntro">Zaloguj się nickiem i hasłem.</p>
+  <label for="nick">Nick</label>
+  <input id="nick" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="password">Hasło</label>
+  <input id="password" type="password" maxlength="200" autocomplete="current-password">
   <p class="err" id="authErr" role="alert"></p>
   <button id="mainBtn">Zaloguj się</button>
   <span class="switch" id="switchMode"></span>
@@ -143,17 +173,27 @@
 
 <div class="lobby" id="lobby" hidden>
   <div class="top">
-    <h1>Cześć, <span id="meNick"></span></h1>
-    <button type="button" class="ghost" id="logoutBtn">Wyloguj</button>
+    <h1 class="brand"><svg class="logo"><use href="#logo"/></svg>Messaggio</h1>
+    <span class="hello">Cześć, <b id="meNick"></b> <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
   </div>
   <div class="card">
     <h2>Twoje pokoje</h2>
     <p class="err" id="lobbyMsg" role="alert"></p>
-    <ul id="roomList"></ul>
+    <ul class="list" id="roomList"></ul>
+  </div>
+  <div class="card">
+    <h2>Znajomi</h2>
+    <ul class="list" id="requestList"></ul>
+    <ul class="list" id="friendList"></ul>
+    <form class="row" id="friendForm">
+      <input id="friendNick" maxlength="20" placeholder="Nick znajomego" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Nick znajomego">
+      <button>Zaproś</button>
+    </form>
+    <p class="err" id="friendErr" role="alert"></p>
   </div>
   <form class="card" id="joinForm">
     <h2>Dołącz kodem</h2>
-    <p class="hint">Wpisz kod, który dostałeś od znajomego.</p>
+    <p class="hint">Wpisz kod pokoju, który dostałeś od znajomego.</p>
     <div class="row">
       <input id="joinCode" class="code-input" maxlength="12" placeholder="np. K7QM2X" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju">
       <button>Dołącz</button>
@@ -174,19 +214,21 @@
 
 <div class="app" id="app">
   <aside>
-    <h2>Twoje pokoje</h2>
-    <ul id="myRooms"></ul>
-    <button type="button" class="ghost" id="toLobby2">+ Utwórz / dołącz</button>
-    <h2>Online</h2>
+    <h2>Pokoje</h2>
+    <ul id="sideRooms"></ul>
+    <h2>Znajomi</h2>
+    <ul id="sideFriends"></ul>
+    <button type="button" class="ghost" id="toLobby2">+ Pokoje i znajomi</button>
+    <h2 id="membersTitle">W pokoju</h2>
     <ul id="users"></ul>
-    <p class="tip">Kliknij osobę, aby napisać do niej prywatnie.</p>
+    <p class="tip" id="dmTip">Kliknij osobę, aby napisać do niej prywatnie.</p>
   </aside>
   <main>
     <header>
       <span class="left">
-        <button type="button" class="ghost" id="toLobby" title="Wszystkie pokoje" aria-label="Wszystkie pokoje">←</button>
+        <button type="button" class="ghost" id="toLobby" title="Pokoje i znajomi" aria-label="Pokoje i znajomi">←<span class="dot" id="backDot" hidden></span></button>
         <b id="title"></b>
-        <span class="code-chip" id="codeChip" title="Kod pokoju"></span>
+        <span class="code-chip" id="codeChip" title="Kod pokoju — kliknij, żeby skopiować"></span>
       </span>
       <span class="right">
         <span id="status">łączenie…</span>
@@ -211,52 +253,43 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let nick, room, rooms = [], users = [], es = null, mode = "login";
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+let me = null, mode = "login";
+let rooms = [], friends = [], requests = [];
+let current = null;          // { id, name, code, dm, friend }
+let members = [];            // [{nick, online}] w otwartej rozmowie
+let es = null, opens = 0;
+let loading = false, buffered = [], shown = new Set();
+let lastRead = {};
 
 const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
                "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
                "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
 
+/* ---------- pamięć przeglądarki ---------- */
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem("komunikator") || "{}"); } catch {}
+try { saved = JSON.parse(localStorage.getItem("messaggio") || localStorage.getItem("komunikator") || "{}"); } catch {}
 if (saved.nick) $("nick").value = saved.nick;
-const remember = () => { try { localStorage.setItem("komunikator", JSON.stringify(saved)); } catch {} };
+const remember = () => { try { localStorage.setItem("messaggio", JSON.stringify(saved)); } catch {} };
+const loadRead = () => { try { lastRead = JSON.parse(localStorage.getItem("messaggio-read-" + me) || "{}"); } catch { lastRead = {}; } };
+const saveRead = () => { try { localStorage.setItem("messaggio-read-" + me, JSON.stringify(lastRead)); } catch {} };
+
 // kod z linku zaproszenia: ...?kod=K7QM2X
 let inviteCode = (new URLSearchParams(location.search).get("kod") || "").toUpperCase();
 if (inviteCode) history.replaceState(null, "", location.pathname);
 
-/* ---------- Logowanie ---------- */
-function setMode(m) {
-  mode = m;
-  const reg = m === "register";
-  $("authIntro").textContent = reg ? "Załóż konto — wybierz nick i hasło (min. 6 znaków)." : "Zaloguj się nickiem i hasłem.";
-  $("mainBtn").textContent = reg ? "Załóż konto" : "Zaloguj się";
-  $("password").autocomplete = reg ? "new-password" : "current-password";
-  $("switchMode").replaceChildren(reg ? "Masz już konto? " : "Nie masz konta? ");
-  const a = document.createElement("a");
-  a.textContent = reg ? "Zaloguj się" : "Załóż konto";
-  a.tabIndex = 0;
-  a.onclick = () => { setMode(reg ? "login" : "register"); $("authErr").textContent = ""; };
-  a.onkeydown = e => { if (e.key === "Enter") a.onclick(); };
-  $("switchMode").appendChild(a);
-}
-
-function closeStream() { if (es) { es.close(); es = null; } }
-
+/* ---------- widoki ---------- */
 function show(view) {
   $("login").hidden = view !== "login";
   $("lobby").hidden = view !== "lobby";
   $("app").style.display = view === "app" ? "flex" : "none";
 }
 
-function showLogin() {
-  closeStream();
-  nick = null; room = null;
-  show("login");
-  $("authErr").textContent = inviteCode ? "Zaloguj się albo załóż konto, żeby dołączyć do pokoju." : "";
-  setMode(mode);
-  $("password").value = "";
-  ($("nick").value ? $("password") : $("nick")).focus();
+function toast(text) {
+  const t = el("div", "toast", text);
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
 }
 
 async function api(path, body) {
@@ -266,8 +299,36 @@ async function api(path, body) {
     body: JSON.stringify(body || {}),
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && !["/login", "/register"].includes(path)) { showLogin(); }
+  if (r.status === 401 && !["/login", "/register"].includes(path)) showLogin();
   return { ok: r.ok, status: r.status, data };
+}
+
+/* ---------- logowanie ---------- */
+function setMode(m) {
+  mode = m;
+  const reg = m === "register";
+  $("authIntro").textContent = reg ? "Załóż konto — wybierz nick i hasło (min. 6 znaków)." : "Zaloguj się nickiem i hasłem.";
+  $("mainBtn").textContent = reg ? "Załóż konto" : "Zaloguj się";
+  $("password").autocomplete = reg ? "new-password" : "current-password";
+  $("switchMode").replaceChildren(reg ? "Masz już konto? " : "Nie masz konta? ");
+  const a = el("a", "", reg ? "Zaloguj się" : "Załóż konto");
+  a.tabIndex = 0;
+  a.onclick = () => { setMode(reg ? "login" : "register"); $("authErr").textContent = ""; };
+  a.onkeydown = e => { if (e.key === "Enter") a.onclick(); };
+  $("switchMode").appendChild(a);
+}
+
+function closeStream() { if (es) { es.close(); es = null; } }
+
+function showLogin() {
+  closeStream();
+  me = null; current = null;
+  show("login");
+  document.title = "Messaggio";
+  $("authErr").textContent = inviteCode ? "Zaloguj się albo załóż konto, żeby dołączyć do pokoju." : "";
+  setMode(mode);
+  $("password").value = "";
+  ($("nick").value ? $("password") : $("nick")).focus();
 }
 
 $("login").onsubmit = async e => {
@@ -294,73 +355,166 @@ async function logout() {
 }
 $("logoutBtn").onclick = logout;
 
-async function afterLogin(who) {
-  nick = who;
-  saved.nick = nick; remember();
-  $("meNick").textContent = nick;
-  await loadRooms();
+async function afterLogin(nick) {
+  me = nick;
+  saved.nick = me; remember();
+  loadRead();
+  $("meNick").textContent = me;
+  await loadState();
+  if (!me) return;
+  opens = 0;
+  connect();
   if (inviteCode) {
     const code = inviteCode; inviteCode = "";
     return joinRoom(code);
   }
-  const last = rooms.find(r => r.code === saved.room);
-  if (last) enterRoom(last); else showLobby();
+  const room = rooms.find(r => r.id === saved.last);
+  const friend = friends.find(f => f.dm === saved.last);
+  if (room) openChat(roomTarget(room));
+  else if (friend) openChat(friendTarget(friend));
+  else showLobby();
 }
 
-/* ---------- Pokoje ---------- */
-async function loadRooms() {
+async function loadState() {
   try {
-    const r = await fetch("/rooms");
+    const r = await fetch("/state");
     if (r.status === 401) return showLogin();
-    if (r.ok) rooms = (await r.json()).rooms;
+    if (!r.ok) return;
+    const s = await r.json();
+    // nie cofaj informacji o nowszej wiadomości, która przyszła w trakcie pobierania
+    const newer = (list, key, prev) => list.map(x => {
+      const old = prev.find(o => o[key] === x[key]);
+      return old && (old.last_ts || 0) > (x.last_ts || 0) ? { ...x, last_ts: old.last_ts, last_nick: old.last_nick } : x;
+    });
+    rooms = newer(s.rooms, "id", rooms); friends = newer(s.friends, "dm", friends); requests = s.requests;
   } catch {}
-  renderRooms();
+  renderAll();
 }
 
-function renderRooms() {
-  const items = rooms.map(rm => {
-    const li = document.createElement("li");
-    const name = document.createElement("span");
-    name.className = "rname";
-    name.textContent = rm.name;
-    const meta = document.createElement("span");
-    meta.className = "rmeta";
-    meta.textContent = `${rm.code} · ${rm.members} os.` + (rm.owner === nick ? " · twój" : "");
-    const btn = document.createElement("button");
+/* ---------- nieprzeczytane ---------- */
+function isUnread(id, ts, who) {
+  return !!ts && who !== me && ts > (lastRead[id] || 0) && !(current && current.id === id);
+}
+function markRead(id, ts) {
+  if (ts && ts > (lastRead[id] || 0)) { lastRead[id] = ts; saveRead(); }
+}
+const roomTarget = r => ({ id: r.id, name: r.name, code: r.code, dm: false });
+const friendTarget = f => ({ id: f.dm, name: f.nick, friend: f.nick, dm: true });
+
+/* ---------- listy ---------- */
+function renderAll() {
+  renderLobby();
+  renderSide();
+  $("backDot").hidden = ![...rooms.map(r => isUnread(r.id, r.last_ts, r.last_nick)),
+                          ...friends.map(f => isUnread(f.dm, f.last_ts, f.last_nick))].some(Boolean);
+}
+
+function nameWithDot(text, unread) {
+  const n = el("span", "name" + (unread ? " unread" : ""), text);
+  if (unread) { const d = el("span", "dot"); d.title = "Nowe wiadomości"; n.append(d); }
+  return n;
+}
+
+function renderLobby() {
+  const roomItems = rooms.map(r => {
+    const li = el("li");
+    const meta = el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : ""));
+    const btn = el("button", "ghost danger", r.owner === me ? "Usuń" : "Opuść");
     btn.type = "button";
-    btn.className = "ghost danger";
-    btn.textContent = rm.owner === nick ? "Usuń" : "Opuść";
-    btn.onclick = e => { e.stopPropagation(); leaveRoom(rm); };
-    li.append(name, meta, btn);
-    li.onclick = () => enterRoom(rm);
+    btn.onclick = e => { e.stopPropagation(); leaveRoom(r); };
+    li.append(nameWithDot(r.name, isUnread(r.id, r.last_ts, r.last_nick)), meta, btn);
+    li.onclick = () => openChat(roomTarget(r));
     return li;
   });
-  if (!items.length) {
-    const li = document.createElement("li");
-    li.className = "empty";
-    li.textContent = "Nie masz jeszcze pokoi — utwórz własny albo dołącz kodem.";
-    items.push(li);
-  }
-  $("roomList").replaceChildren(...items);
-  $("myRooms").replaceChildren(...rooms.map(rm => {
-    const li = document.createElement("li");
-    li.textContent = rm.name;
-    li.title = rm.code;
-    if (room && rm.code === room.code) li.className = "current";
-    li.onclick = () => { if (!room || rm.code !== room.code) enterRoom(rm); };
+  if (!roomItems.length) roomItems.push(el("li", "empty", "Nie masz jeszcze pokoi — utwórz własny albo dołącz kodem."));
+  $("roomList").replaceChildren(...roomItems);
+
+  $("requestList").replaceChildren(...requests.map(n => {
+    const li = el("li", "request");
+    const yes = el("button", "small", "Akceptuj");
+    const no = el("button", "ghost", "Odrzuć");
+    yes.type = no.type = "button";
+    yes.onclick = () => friendAction("/friends/accept", n);
+    no.onclick = () => friendAction("/friends/decline", n);
+    li.append(el("span", "", `${n} chce dodać cię do znajomych`), yes, no);
+    return li;
+  }));
+
+  const friendItems = friends.map(f => {
+    const li = el("li");
+    li.append(el("span", "status" + (f.online ? " on" : "")), nameWithDot(f.nick, isUnread(f.dm, f.last_ts, f.last_nick)),
+              el("span", "meta", f.online ? "online" : "offline"));
+    const btn = el("button", "ghost danger", "Usuń");
+    btn.type = "button";
+    btn.onclick = e => {
+      e.stopPropagation();
+      if (confirm(`Usunąć ${f.nick} ze znajomych? Wasza rozmowa zostanie skasowana.`)) friendAction("/friends/remove", f.nick);
+    };
+    li.append(btn);
+    li.onclick = () => openChat(friendTarget(f));
+    return li;
+  });
+  if (!friendItems.length && !requests.length)
+    friendItems.push(el("li", "empty", "Dodaj znajomych po nicku — będziecie mogli pisać tylko we dwoje."));
+  $("friendList").replaceChildren(...friendItems);
+}
+
+function renderSide() {
+  $("sideRooms").replaceChildren(...rooms.map(r => {
+    const li = el("li", current && current.id === r.id ? "current" : "");
+    li.append(el("span", "n", r.name));
+    li.title = r.code;
+    if (isUnread(r.id, r.last_ts, r.last_nick)) li.append(el("span", "dot"));
+    li.onclick = () => { if (!current || current.id !== r.id) openChat(roomTarget(r)); };
+    return li;
+  }));
+  $("sideFriends").replaceChildren(...friends.map(f => {
+    const li = el("li", current && current.id === f.dm ? "current" : "");
+    li.append(el("span", "status" + (f.online ? " on" : "")), el("span", "n", f.nick));
+    if (isUnread(f.dm, f.last_ts, f.last_nick)) li.append(el("span", "dot"));
+    li.onclick = () => { if (!current || current.id !== f.dm) openChat(friendTarget(f)); };
     return li;
   }));
 }
 
+function renderMembers() {
+  const dm = current && current.dm;
+  $("membersTitle").textContent = dm ? "Rozmowa" : "W pokoju";
+  $("dmTip").hidden = dm;
+  const sorted = [...members].sort((a, b) => (b.online - a.online) || a.nick.localeCompare(b.nick, "pl"));
+  $("users").replaceChildren(...sorted.map(m => {
+    const li = el("li", m.nick === me ? "me" : dm ? "plain" : "");
+    li.append(el("span", "status" + (m.online ? " on" : "")), el("span", "n", m.nick === me ? m.nick + " (ty)" : m.nick));
+    if (m.nick !== me && !dm) {
+      li.append(el("span", "dm-hint", "✉"));
+      li.onclick = () => setRecipient(m.nick);
+    }
+    return li;
+  }));
+  const chosen = $("to").value;
+  const others = members.map(m => m.nick).filter(n => n !== me);
+  $("to").replaceChildren(new Option("Do: wszyscy", ""), ...others.map(n => new Option("🔒 " + n, n)));
+  $("to").value = others.includes(chosen) ? chosen : "";
+  if (!others.includes(chosen)) setRecipient("", true);
+}
+
+function setRecipient(name, quiet) {
+  $("to").value = name;
+  $("to").classList.toggle("private", !!name);
+  $("text").placeholder = name ? `Prywatnie do ${name}…` : current && current.dm ? `Napisz do ${current.friend}…` : "Napisz wiadomość…";
+  if (!quiet) $("text").focus();
+}
+$("to").onchange = () => setRecipient($("to").value);
+
+/* ---------- lobby: pokoje ---------- */
 function showLobby(msg) {
-  closeStream();
-  room = null;
+  current = null; members = [];
   show("lobby");
-  document.title = "Komunikator";
+  document.title = "Messaggio";
   $("lobbyMsg").textContent = msg || "";
-  ["joinErr", "createErr"].forEach(id => $(id).textContent = "");
-  renderRooms();
-  loadRooms();
+  ["joinErr", "createErr", "friendErr"].forEach(id => $(id).textContent = "");
+  renderAll();
+  loadState();
 }
 $("toLobby").onclick = () => showLobby();
 $("toLobby2").onclick = () => showLobby();
@@ -376,8 +530,8 @@ async function joinRoom(code) {
     return;
   }
   $("joinCode").value = "";
-  if (!rooms.some(x => x.code === r.data.room.code)) rooms.unshift(r.data.room);
-  enterRoom(r.data.room);
+  if (!rooms.some(x => x.id === r.data.room.id)) rooms.unshift(r.data.room);
+  openChat(roomTarget(r.data.room));
 }
 
 $("joinForm").onsubmit = e => {
@@ -397,60 +551,109 @@ $("createForm").onsubmit = async e => {
   if (!r.ok) { if (r.status !== 401) $("createErr").textContent = r.data.error || "Błąd " + r.status; return; }
   $("roomName").value = ""; $("roomCode").value = "";
   rooms.unshift(r.data.room);
-  enterRoom(r.data.room);
+  openChat(roomTarget(r.data.room));
   toast(`Pokój utworzony. Kod: ${r.data.room.code}`);
 };
 
 async function leaveRoom(rm) {
-  const own = rm.owner === nick;
-  const q = own ? `Usunąć pokój „${rm.name}”? Zniknie dla wszystkich ${rm.members} osób.`
+  const own = rm.owner === me;
+  const q = own ? `Usunąć pokój „${rm.name}”? Zniknie dla wszystkich (${rm.members} os.) razem z historią.`
                 : `Opuścić pokój „${rm.name}”? Wrócisz tylko z kodem ${rm.code}.`;
   if (!confirm(q)) return;
-  const r = await api("/rooms/leave", { code: rm.code });
+  const r = await api("/rooms/leave", { code: rm.id });
   if (!r.ok) { $("lobbyMsg").textContent = r.data.error || "Błąd " + r.status; return; }
-  rooms = rooms.filter(x => x.code !== rm.code);
-  if (saved.room === rm.code) { delete saved.room; remember(); }
+  rooms = rooms.filter(x => x.id !== rm.id);
   showLobby();
 }
 
-function enterRoom(rm) {
-  room = rm;
-  saved.room = rm.code; remember();
+/* ---------- lobby: znajomi ---------- */
+function applyFriends(data) {
+  if (!data || !data.friends) return;
+  const before = new Set(requests);
+  friends = data.friends; requests = data.requests;
+  requests.filter(n => !before.has(n)).forEach(n => toast(`${n} chce dodać cię do znajomych`));
+  if (current && current.dm && !friends.some(f => f.dm === current.id)) {
+    showLobby(`${current.friend} nie jest już twoim znajomym.`);
+    return;
+  }
+  renderAll();
+}
+
+async function friendAction(path, nick) {
+  $("friendErr").textContent = "";
+  const r = await api(path, { nick });
+  if (!r.ok) { if (r.status !== 401) $("friendErr").textContent = r.data.error || "Błąd " + r.status; return; }
+  requests = r.data.requests;   // żeby nie pokazać powiadomienia o własnej akcji
+  applyFriends(r.data);
+  if (path === "/friends/accept") toast(`${nick} jest teraz twoim znajomym`);
+}
+
+$("friendForm").onsubmit = async e => {
+  e.preventDefault();
+  $("friendErr").textContent = "";
+  const nick = $("friendNick").value.trim();
+  if (!nick) { $("friendErr").textContent = "Wpisz nick znajomego."; return; }
+  const r = await api("/friends/request", { nick });
+  if (!r.ok) { if (r.status !== 401) $("friendErr").textContent = r.data.error || "Błąd " + r.status; return; }
+  $("friendNick").value = "";
+  requests = r.data.requests;
+  applyFriends(r.data);
+  toast(r.data.status === "friends" ? `${r.data.target} jest teraz twoim znajomym` : `Wysłano zaproszenie do ${r.data.target}`);
+};
+
+/* ---------- rozmowa ---------- */
+async function openChat(target) {
+  current = target;
+  saved.last = target.id; remember();
   show("app");
-  $("title").textContent = rm.name;
-  $("codeChip").textContent = rm.code;
-  document.title = rm.name + " — Komunikator";
+  $("title").textContent = target.name;
+  $("codeChip").hidden = target.dm;
+  $("copyLink").hidden = target.dm;
+  $("to").hidden = target.dm;
+  $("codeChip").textContent = target.code || "";
+  document.title = target.name + " — Messaggio";
+  $("log").replaceChildren(el("div", "sys", "ładowanie…"));
+  shown = new Set();
+  members = []; setRecipient("", true); renderMembers(); renderAll();
+  loading = true; buffered = [];
+  let data;
+  try {
+    const r = await fetch("/history?room=" + encodeURIComponent(target.id));
+    if (current !== target) return;
+    if (r.status === 401) return showLogin();
+    if (!r.ok) {
+      loading = false;
+      rooms = rooms.filter(x => x.id !== target.id);
+      return showLobby("Nie masz już dostępu do tej rozmowy.");
+    }
+    data = await r.json();
+  } catch {
+    if (current === target) { loading = false; $("log").replaceChildren(el("div", "sys", "Brak połączenia — spróbuj odświeżyć.")); }
+    return;
+  }
+  if (current !== target) return;
+  loading = false;
+  members = data.members;
+  renderMembers();
   $("log").replaceChildren();
-  setRecipient("");
-  setUsers([]);
-  renderRooms();
-  connect();
+  if (!data.messages.length && !buffered.length)
+    $("log").append(el("div", "sys", target.dm ? `To początek twojej rozmowy z ${target.friend}.` : "Nie ma jeszcze wiadomości. Napisz coś!"));
+  const all = data.messages.concat(buffered);
+  all.forEach(addMessage);
+  buffered = [];
+  if (all.length) markRead(target.id, all[all.length - 1].ts);
+  renderAll();
+  $("log").scrollTop = $("log").scrollHeight;
   $("text").focus();
 }
 
-const inviteLink = () => `${location.origin}/?kod=${room.code}`;
+const inviteLink = () => `${location.origin}/?kod=${current.code}`;
 async function copy(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); }
   catch { prompt("Skopiuj:", text); }
 }
-$("codeChip").onclick = () => copy(room.code, "Skopiowano kod " + room.code);
+$("codeChip").onclick = () => copy(current.code, "Skopiowano kod " + current.code);
 $("copyLink").onclick = () => copy(inviteLink(), "Skopiowano link — wyślij go znajomym");
-
-function toast(text) {
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.textContent = text;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2500);
-}
-
-(async () => {
-  try {
-    const r = await fetch("/me");
-    if (r.ok) return afterLogin((await r.json()).nick);
-  } catch {}
-  showLogin();
-})();
 
 function fmt(ts) {
   return new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
@@ -460,113 +663,94 @@ const onlyEmoji = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|
                        && /\p{Extended_Pictographic}/u.test(s);
 
 function addMessage(m) {
+  if (m.id) { if (shown.has(m.id)) return; shown.add(m.id); }
   const log = $("log");
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  const mine = m.nick === nick;
-  const el = document.createElement("div");
-  el.className = "msg" + (mine ? " mine" : "") + (m.to ? " dm" : "");
+  const mine = m.nick === me;
+  const e = el("div", "msg" + (mine ? " mine" : "") + (m.to ? " dm" : ""));
 
-  const who = document.createElement("div");
-  who.className = "who";
-  if (m.to) {
-    const b = document.createElement("b");
-    b.textContent = mine ? `prywatnie do ${m.to}` : `prywatnie od ${m.nick}`;
-    who.appendChild(b);
-  } else if (!mine) {
-    who.append(m.nick);
-  }
-  const time = document.createElement("time");
-  time.textContent = fmt(m.ts);
-  who.appendChild(time);
+  const who = el("div", "who");
+  if (m.to) who.appendChild(el("b", "", mine ? `prywatnie do ${m.to}` : `prywatnie od ${m.nick}`));
+  else if (!mine) who.append(m.nick);
+  who.appendChild(el("time", "", fmt(m.ts)));
 
-  const bubble = document.createElement("div");
-  bubble.className = "bubble";
+  const bubble = el("div", "bubble");
   if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
     img.src = m.image;
-    img.alt = "Zdjęcie od " + m.nick;
+    img.alt = m.desc || "Zdjęcie od " + m.nick;
     img.onload = () => { if (atBottom || mine) log.scrollTop = log.scrollHeight; };
     bubble.appendChild(img);
+  } else if (m.image_gone) {
+    const g = el("span", "gone", "📷 " + (m.desc || "Zdjęcie nie jest już dostępne"));
+    if (m.desc) g.title = "Zdjęcie wygasło. Opis wygenerował automatycznie Claude.";
+    bubble.appendChild(g);
   }
   if (m.text) {
-    if (!m.image && onlyEmoji(m.text)) bubble.classList.add("big");
-    const span = document.createElement("span");
-    span.textContent = m.text;
-    bubble.appendChild(span);
+    if (!m.image && !m.image_gone && onlyEmoji(m.text)) bubble.classList.add("big");
+    bubble.appendChild(el("span", "", m.text));
   }
-  el.append(who, bubble);
-  log.appendChild(el);
+  e.append(who, bubble);
+  log.appendChild(e);
   if (atBottom || mine) log.scrollTop = log.scrollHeight;
 }
 
 function addSystem(text) {
-  const el = document.createElement("div");
-  el.className = "sys";
-  el.textContent = text;
-  $("log").appendChild(el);
+  $("log").appendChild(el("div", "sys", text));
   $("log").scrollTop = $("log").scrollHeight;
 }
 
-function setRecipient(name) {
-  $("to").value = name;
-  $("to").classList.toggle("private", !!name);
-  $("text").placeholder = name ? `Prywatnie do ${name}…` : "Napisz wiadomość…";
-  $("text").focus();
-}
-
-function setUsers(list) {
-  users = list;
-  $("users").replaceChildren(...list.map(u => {
-    const li = document.createElement("li");
-    li.textContent = u === nick ? u + " (ty)" : u;
-    if (u === nick) li.className = "me";
-    else {
-      const hint = document.createElement("span");
-      hint.className = "dm-hint";
-      hint.textContent = "✉";
-      li.appendChild(hint);
-      li.onclick = () => setRecipient(u);
-    }
-    return li;
-  }));
-  const current = $("to").value;
-  const others = list.filter(u => u !== nick);
-  $("to").replaceChildren(new Option("Do: wszyscy", ""), ...others.map(u => new Option("🔒 " + u, u)));
-  if (current && others.includes(current)) $("to").value = current;
-  else if (current) { setRecipient(""); addSystem(`${current} jest offline — piszesz znowu do wszystkich`); }
-}
-
-$("to").onchange = () => setRecipient($("to").value);
-
+/* ---------- połączenie na żywo ---------- */
 function connect() {
   closeStream();
-  const current = room;
-  const stream = es = new EventSource(`/events?room=${encodeURIComponent(current.code)}`);
-  es.onopen = () => $("status").textContent = "połączono";
+  const stream = es = new EventSource("/events");
+  es.onopen = () => {
+    $("status").textContent = "połączono";
+    if (opens++ > 0) { loadState(); if (current) openChat(current); }   // nadrabianie po przerwie
+  };
   es.onerror = async () => {
     if (es !== stream) return;
     $("status").textContent = "rozłączono — ponawiam…";
     try {
-      const r = await fetch("/rooms");
+      const r = await fetch("/me");
       if (r.status === 401) return showLogin();
-      if (!r.ok) return;
-      rooms = (await r.json()).rooms;
-      if (es === stream && !rooms.some(x => x.code === current.code)) showLobby(`Nie należysz już do pokoju „${current.name}”.`);
-      else if (es === stream && stream.readyState === EventSource.CLOSED) setTimeout(() => { if (es === stream) connect(); }, 2000);
     } catch {}
+    if (stream.readyState === EventSource.CLOSED) setTimeout(() => { if (es === stream) connect(); }, 3000);
   };
-  es.onmessage = e => {
-    const ev = JSON.parse(e.data);
-    if (ev.type === "history") { $("log").replaceChildren(); ev.messages.forEach(addMessage); }
-    else if (ev.type === "message") addMessage(ev);
-    else if (ev.type === "join") { setUsers(ev.users); if (ev.nick !== nick) addSystem(`${ev.nick} dołączył(a)`); }
-    else if (ev.type === "deleted") {
-      rooms = rooms.filter(x => x.code !== current.code);
-      if (ev.nick !== nick) showLobby(`Pokój „${current.name}” został usunięty przez właściciela.`);
+  es.onmessage = e => handleEvent(JSON.parse(e.data));
+}
+
+function handleEvent(ev) {
+  if (ev.type === "message") {
+    const entry = rooms.find(r => r.id === ev.room) || friends.find(f => f.dm === ev.room);
+    if (entry) { entry.last_ts = ev.ts; entry.last_nick = ev.nick; }
+    if (current && current.id === ev.room) {
+      if (loading) buffered.push(ev);
+      else { addMessage(ev); markRead(ev.room, ev.ts); }
     }
-    else if (ev.type === "leave") { setUsers(ev.users); addSystem(`${ev.nick} wyszedł/wyszła`); }
-  };
+    renderAll();
+  } else if (ev.type === "presence") {
+    friends.filter(f => f.nick === ev.nick).forEach(f => f.online = ev.online);
+    members.filter(m => m.nick === ev.nick).forEach(m => m.online = ev.online);
+    renderAll(); renderMembers();
+  } else if (ev.type === "room_update") {
+    const i = rooms.findIndex(r => r.id === ev.room.id);
+    if (i >= 0) rooms[i] = { ...rooms[i], ...ev.room };
+    if (current && current.id === ev.room.id) {
+      members = ev.members; renderMembers();
+      if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju`);
+      if (ev.left) addSystem(`${ev.left} opuścił(a) pokój`);
+    }
+    renderAll();
+  } else if (ev.type === "room_removed") {
+    rooms = rooms.filter(r => r.id !== ev.id);
+    if (current && current.id === ev.id)
+      showLobby(ev.deleted && ev.by !== me ? `Pokój „${ev.name}” został usunięty przez właściciela.` : "");
+    else renderAll();
+  } else if (ev.type === "friends") {
+    applyFriends(ev);
+  }
 }
 
 async function post(payload) {
@@ -574,7 +758,7 @@ async function post(payload) {
     const r = await fetch("/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room: room.code, to: $("to").value, ...payload }),
+      body: JSON.stringify({ room: current.id, to: current.dm ? "" : $("to").value, ...payload }),
     });
     if (r.status === 401) { showLogin(); return false; }
     if (!r.ok) {
@@ -597,11 +781,10 @@ $("send").onsubmit = async e => {
   if (!await post({ text })) $("text").value = text;
 };
 
-/* ---------- Emotki ---------- */
+/* ---------- emotki ---------- */
 $("emojiPanel").replaceChildren(...EMOJI.map(em => {
-  const b = document.createElement("button");
+  const b = el("button", "", em);
   b.type = "button";
-  b.textContent = em;
   b.onclick = () => {
     const t = $("text"), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
     t.value = t.value.slice(0, s) + em + t.value.slice(en);
@@ -618,7 +801,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") { $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); }
 });
 
-/* ---------- Zdjęcia ---------- */
+/* ---------- zdjęcia ---------- */
 function loadImage(file) {
   return new Promise((ok, fail) => {
     const url = URL.createObjectURL(file);
@@ -679,6 +862,15 @@ $("log").addEventListener("click", e => {
   }
 });
 $("viewer").onclick = () => $("viewer").classList.remove("open");
+
+/* ---------- start ---------- */
+(async () => {
+  try {
+    const r = await fetch("/me");
+    if (r.ok) return afterLogin((await r.json()).nick);
+  } catch {}
+  showLogin();
+})();
 </script>
 </body>
 </html>
