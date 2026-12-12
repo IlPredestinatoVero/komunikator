@@ -476,6 +476,11 @@ def last_info(rid, nick):
     return None, None
 
 
+def recent_from_others(rid, nick, limit=50):
+    """Czasy ostatnich wiadomości od innych — przeglądarka liczy z nich nieprzeczytane."""
+    return [m["ts"] for m in history.get(rid, []) if visible_to(m, nick) and m.get("nick") != nick][-limit:]
+
+
 def without_image(event):
     copy = {k: v for k, v in event.items() if k != "image"}
     if "image" in event:
@@ -569,7 +574,8 @@ def friends_state(nick):
     for f in friends:
         rid = dm_id(nick, f)
         ts, who = last_info(rid, nick)
-        out.append({"nick": f, "online": is_online(f), "dm": rid, "last_ts": ts, "last_nick": who})
+        out.append({"nick": f, "online": is_online(f), "dm": rid, "last_ts": ts, "last_nick": who,
+                    "recent": recent_from_others(rid, nick)})
     return {"friends": out, "requests": requests_of(nick)}
 
 
@@ -580,7 +586,7 @@ def rooms_state(nick):
     out = []
     for r in rooms:
         ts, who = last_info(r["id"], nick)
-        out.append(dict(public_room(r), last_ts=ts, last_nick=who))
+        out.append(dict(public_room(r), last_ts=ts, last_nick=who, recent=recent_from_others(r["id"], nick)))
     return out
 
 
@@ -770,7 +776,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": msg})
             set_my_rooms(nick, [room["id"]] + ids)
         record("create:" + nick.lower())
-        self.send_json(200, {"room": dict(public_room(room), last_ts=None, last_nick=None)})
+        self.send_json(200, {"room": dict(public_room(room), last_ts=None, last_nick=None, recent=[])})
 
     def handle_room_join(self, data):
         nick = self.need_login()
@@ -800,7 +806,7 @@ class Handler(BaseHTTPRequestHandler):
             send_to(set(room["members"]) - {nick}, {"type": "presence", "nick": nick, "online": is_online(nick)})
         ensure_history([code])
         ts, who = last_info(code, nick)
-        self.send_json(200, {"room": dict(public_room(room), last_ts=ts, last_nick=who)})
+        self.send_json(200, {"room": dict(public_room(room), last_ts=ts, last_nick=who, recent=[])})
 
     def handle_room_leave(self, data):
         """Właściciel usuwa pokój, pozostali z niego wychodzą."""

@@ -3,164 +3,234 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a14">
 <title>Messaggio</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H28L16 58v-10h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%232563eb'/%3E%3Cpath d='M19 37V18l13 13 13-13v19' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c3aed'/%3E%3Cstop offset='.6' stop-color='%23ec4899'/%3E%3Cstop offset='1' stop-color='%23f97316'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 44V22l14 14 14-14v22' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f4f5f7; --panel: #fff; --text: #1c1e21; --muted: #6b7280;
-    --line: #e5e7eb; --accent: #2563eb; --mine: #2563eb; --mine-text: #fff; --other: #eef0f3;
-    --dm: #7c3aed; --dm-soft: #f1eafe; --online: #22c55e; --offline: #c4c8cf; --unread: #ef4444;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111317; --panel: #1a1d22; --text: #e8eaed; --muted: #9aa0a6;
-            --line: #2a2e35; --other: #262a31; --dm-soft: #2a2140; --offline: #4b5058; }
+    color-scheme: dark;
+    --bg: #0a0a14; --surface: rgba(255,255,255,.045); --surface-2: rgba(255,255,255,.07); --solid: #13131f;
+    --line: rgba(255,255,255,.09); --line-2: rgba(255,255,255,.16);
+    --text: #ece9ff; --muted: #8d89b8; --dim: #6c6894;
+    --violet: #a78bfa; --pink: #f0abfc; --online: #34d399; --danger: #fb7185;
+    --grad: linear-gradient(135deg, #7c3aed, #ec4899 60%, #f97316);
+    --grad-mine: linear-gradient(135deg, #7c3aed, #db2777);
+    --glow: 0 0 22px rgba(236,72,153,.38);
+    --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input, select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
-          background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
-  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-  button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent);
-           color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: default; }
-  button.icon { background: transparent; color: var(--text); padding: 8px; font-size: 20px; line-height: 1; min-width: 42px; }
-  button.icon:hover { background: var(--other); }
-  .ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
-  .ghost:hover { background: var(--other); }
-  .ghost.danger:hover { color: #dc2626; border-color: #dc2626; }
-  .small { padding: 5px 10px; font-size: 13px; }
-  .err { color: #dc2626; font-size: 14px; margin: 8px 0 0; }
+  html { background: var(--bg); }
+  body { margin: 0; font: 15px/1.45 var(--font); color: var(--text); height: 100vh; height: 100dvh; display: flex;
+         background: radial-gradient(900px 520px at 88% -12%, rgba(124,58,237,.28), transparent 60%),
+                     radial-gradient(760px 520px at 6% 112%, rgba(236,72,153,.18), transparent 60%), var(--bg);
+         -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(167,139,250,.4); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  input, select { padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface);
+                  color: var(--text); font: inherit; font-size: 16px; transition: border-color .15s, box-shadow .15s; }
+  input::placeholder { color: var(--dim); }
+  input:focus, select:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px rgba(124,58,237,.3); }
+  select option { background: var(--solid); color: var(--text); }
+  button { padding: 11px 18px; border: 0; border-radius: 12px; background: var(--grad); color: #fff; font: inherit;
+           font-weight: 700; cursor: pointer; box-shadow: var(--glow); transition: filter .15s, transform .1s; }
+  button:hover { filter: brightness(1.1); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: default; filter: none; }
+  .ghost { background: transparent; color: var(--muted); border: 1px solid var(--line-2); padding: 6px 12px;
+           font-size: 13px; font-weight: 500; box-shadow: none; }
+  .ghost:hover { background: var(--surface-2); color: var(--text); filter: none; }
+  .ghost.danger:hover { color: var(--danger); border-color: rgba(251,113,133,.5); }
+  .small { padding: 6px 12px; font-size: 13px; }
+  .err { color: var(--danger); font-size: 14px; margin: 10px 0 0; }
   .err:empty { display: none; }
+  .glass { background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+           backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 
   /* marka */
-  .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
-  .logo { width: 30px; height: 30px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 12px; margin: 0; }
+  .brand b { font-size: 24px; font-weight: 700; letter-spacing: -.01em; background: linear-gradient(90deg, #a78bfa, #f472b6, #fb923c);
+             -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .logo { width: 36px; height: 36px; border-radius: 11px; background: var(--grad); display: grid; place-items: center;
+          box-shadow: var(--glow); flex: none; }
+  .logo svg { width: 20px; height: 20px; }
+
+  /* awatary i znaczki */
+  .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+        color: #0a0a14; flex: none; position: relative; letter-spacing: .02em; user-select: none; }
+  .av.sm { width: 28px; height: 28px; font-size: 11px; }
+  .av.on::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
+                  background: var(--online); box-shadow: 0 0 0 2px var(--solid), 0 0 10px var(--online); }
+  .av.off::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
+                   background: #4b4870; box-shadow: 0 0 0 2px var(--solid); }
+  .hash { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2);
+          color: var(--violet); font-weight: 700; flex: none; }
+  .badge { min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; font-size: 11px; font-weight: 700;
+           display: inline-grid; place-items: center; background: linear-gradient(135deg, #ec4899, #f97316); color: #fff;
+           box-shadow: 0 0 12px rgba(236,72,153,.55); flex: none; }
 
   /* logowanie */
-  .login { margin: auto; background: var(--panel); padding: 28px; border-radius: 14px;
-           border: 1px solid var(--line); width: min(360px, 92vw); }
-  .login .brand { margin-bottom: 6px; }
-  .login p { margin: 0 0 18px; color: var(--muted); }
+  .login { margin: auto; padding: 32px; width: min(380px, 92vw); }
+  .login .brand { margin-bottom: 8px; }
+  .login p { margin: 0 0 14px; color: var(--muted); }
   .login input { width: 100%; }
-  .login button { width: 100%; margin-top: 18px; }
-  .login .err { margin-top: 12px; }
-  .login .switch { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
-  .login .switch a { color: var(--accent); cursor: pointer; }
+  .login button { width: 100%; margin-top: 22px; padding: 13px; }
+  .login .switch { display: block; text-align: center; margin-top: 16px; font-size: 14px; color: var(--muted); }
+  .login .switch a { color: var(--pink); cursor: pointer; font-weight: 600; }
 
   /* lobby */
-  .lobby { margin: auto; width: min(560px, 94vw); padding: 24px 0; max-height: 100%; overflow-y: auto; }
-  .lobby .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 4px 16px; }
+  .lobby { margin: auto; width: min(580px, 94vw); padding: 28px 0; max-height: 100%; overflow-y: auto; }
+  .lobby .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 4px 20px; flex-wrap: wrap; }
   .lobby .hello { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
-  .card h2 { font-size: 16px; margin: 0 0 4px; }
-  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .row input { flex: 1 1 140px; min-width: 0; }
-  .code-input { text-transform: uppercase; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; }
-  .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .list { list-style: none; margin: 8px 0 0; padding: 0; }
-  .list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 -12px; border-radius: 10px; cursor: pointer; }
-  .list li:hover { background: var(--other); }
+  .lobby .hello b { color: var(--text); }
+  .card { padding: 20px 22px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
+  .card .hint { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+  .row-form { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row-form input { flex: 1 1 140px; min-width: 0; }
+  .code-input { text-transform: uppercase; letter-spacing: .18em; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: var(--font); }
+  .list { list-style: none; margin: 10px 0 0; padding: 0; }
+  .list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 -12px; border-radius: 12px; cursor: pointer;
+             transition: background .15s; }
+  .list li:hover { background: var(--surface-2); }
   .list .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .list .empty { cursor: default; color: var(--muted); font-size: 14px; }
-  .list .empty:hover, .list .request:hover { background: none; }
-  .list .request { cursor: default; background: var(--dm-soft) !important; margin: 0 -12px 6px; }
-  .list .request span { flex: 1; }
+  .list .meta.on { color: var(--online); }
+  .list .empty { cursor: default; color: var(--dim); font-size: 14px; }
+  .list .empty:hover { background: none; }
+  .list .request { cursor: default; background: rgba(240,171,252,.07); border: 1px dashed rgba(240,171,252,.45); margin: 0 -12px 8px; }
+  .list .request:hover { background: rgba(240,171,252,.07); }
+  .list .request span.t { flex: 1; }
+  .list .request b { color: var(--pink); }
   #friendList:empty, #requestList:empty { display: none; }
-  #friendForm { margin-top: 12px; }
-
-  /* kropki */
-  .status { width: 9px; height: 9px; border-radius: 50%; background: var(--offline); flex: none; }
-  .status.on { background: var(--online); }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--unread); flex: none; }
-  .list .name .dot { display: inline-block; margin-left: 8px; vertical-align: middle; }
-  .list .name.unread { font-weight: 700; }
+  #friendForm { margin-top: 14px; }
 
   /* czat */
   .app { display: none; flex: 1; min-width: 0; }
-  aside { width: 230px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; flex: none; }
-  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  aside { width: 260px; border-right: 1px solid var(--line); background: rgba(255,255,255,.03); padding: 22px 16px;
+          overflow-y: auto; flex: none; display: flex; flex-direction: column;
+          backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  aside .brand { margin: 0 4px 22px; }
+  aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 6px 6px 8px; font-weight: 600; }
   aside ul { list-style: none; padding: 0; margin: 0 0 18px; }
-  aside li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  aside li { padding: 7px 10px; border-radius: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; color: #cbc7ee;
+             transition: background .15s; }
   aside li span.n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  aside li:hover { background: var(--other); }
-  aside li.current { background: var(--other); font-weight: 600; }
-  aside li.me, aside li.plain { cursor: default; background: none; }
-  aside li .dm-hint { font-size: 12px; color: var(--muted); }
-  aside .ghost { width: 100%; margin-bottom: 20px; }
-  aside .tip { font-size: 12px; color: var(--muted); }
-  aside ul:empty::after { content: "—"; color: var(--muted); font-size: 13px; padding: 0 8px; }
+  aside li:hover { background: var(--surface-2); }
+  aside li.current { background: linear-gradient(90deg, rgba(124,58,237,.28), rgba(236,72,153,.08)); box-shadow: inset 2px 0 0 var(--violet); color: #fff; }
+  aside li.me, aside li.plain { cursor: default; }
+  aside li.me:hover, aside li.plain:hover { background: none; }
+  aside li .dm-hint { font-size: 12px; color: var(--dim); opacity: 0; transition: opacity .15s; }
+  aside li:hover .dm-hint { opacity: 1; }
+  aside .ghost { width: calc(100% - 8px); margin: 0 4px 22px; padding: 9px; }
+  aside .tip { font-size: 12px; color: var(--dim); margin: 0 6px; }
+  aside ul:empty::after { content: "—"; color: var(--dim); font-size: 13px; padding: 0 10px; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
-  header { padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
-           display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  header .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  header .left b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  header .right { display: flex; align-items: center; gap: 12px; }
-  #toLobby { position: relative; }
-  #toLobby .dot { position: absolute; top: -3px; right: -3px; border: 2px solid var(--panel); width: 12px; height: 12px; }
-  .code-chip { font-family: ui-monospace, Menlo, monospace; letter-spacing: .12em; font-size: 13px; font-weight: 600;
-               background: var(--other); color: var(--text); padding: 4px 8px; border-radius: 8px; cursor: pointer; }
-  #status { font-size: 13px; color: var(--muted); }
-  #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
-  .msg { max-width: 70%; align-self: flex-start; }
-  .msg .who { font-size: 12px; color: var(--muted); margin: 6px 0 2px 4px; }
-  .msg .bubble { background: var(--other); padding: 8px 12px; border-radius: 16px;
-                 white-space: pre-wrap; word-wrap: break-word; display: inline-block; text-align: left; max-width: 100%; }
-  .msg .bubble img { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; cursor: zoom-in; }
-  .msg .bubble img + span, .msg .bubble .gone + span { display: block; margin-top: 6px; }
-  .msg .bubble .gone { display: block; font-style: italic; opacity: .85; }
-  .msg .bubble.big { font-size: 40px; line-height: 1.15; background: none !important; padding: 0 4px; }
-  .msg .bubble.photo { padding: 4px; }
-  .msg time { font-size: 11px; color: var(--muted); margin-left: 6px; }
-  .msg.mine { align-self: flex-end; text-align: right; }
-  .msg.mine .bubble { background: var(--mine); color: var(--mine-text); }
-  .msg.dm .bubble { background: var(--dm-soft); color: var(--text); border: 1px dashed var(--dm); }
-  .msg.dm .who b { color: var(--dm); font-weight: 600; }
-  .sys { align-self: center; font-size: 12px; color: var(--muted); }
-  form.send { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--panel);
-              align-items: center; flex-wrap: wrap; }
-  #text { flex: 1 1 200px; min-width: 0; }
-  #to { max-width: 170px; }
-  #to.private { border-color: var(--dm); color: var(--dm); font-weight: 600; }
-  #emojiPanel { position: absolute; bottom: 70px; left: 12px; background: var(--panel); border: 1px solid var(--line);
-                border-radius: 14px; padding: 8px; display: none; grid-template-columns: repeat(8, 40px); gap: 2px;
-                box-shadow: 0 10px 30px rgba(0,0,0,.18); z-index: 5; max-width: calc(100vw - 24px); }
-  #emojiPanel.open { display: grid; }
-  #emojiPanel button { background: none; font-size: 24px; padding: 4px; border-radius: 8px; height: 40px; }
-  #emojiPanel button:hover { background: var(--other); }
-  #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center;
-            justify-content: center; z-index: 10; cursor: zoom-out; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 14px; }
+  header .title { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+  header .title b { font-size: 21px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.01em; }
+  #toLobby { position: relative; padding: 7px 11px; font-size: 15px; }
+  #toLobby .badge { position: absolute; top: -8px; right: -9px; min-width: 18px; height: 18px; font-size: 10px; padding: 0 5px; }
+  .code-chip { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .16em; font-size: 13px; font-weight: 700;
+               color: var(--pink); padding: 5px 10px; border: 1px solid rgba(240,171,252,.55); border-radius: 9px; cursor: pointer;
+               box-shadow: 0 0 14px rgba(240,171,252,.2), inset 0 0 10px rgba(240,171,252,.12); white-space: nowrap; }
+  .code-chip:hover { background: rgba(240,171,252,.08); }
+  .stack { display: flex; padding-left: 8px; }
+  .stack .av { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
+  .stack .more { background: var(--surface-2); color: var(--muted); }
+  #status { font-size: 12px; color: var(--dim); white-space: nowrap; }
+  #status.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--online);
+                         box-shadow: 0 0 8px var(--online); margin-right: 6px; vertical-align: 1px; }
+  #copyLink { padding: 8px 14px; font-size: 13px; }
+  #log { flex: 1; overflow-y: auto; padding: 14px 28px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .day { align-self: center; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line);
+         padding: 4px 14px; border-radius: 999px; margin: 14px 0 8px; }
+  .sys { align-self: center; font-size: 12px; color: var(--dim); margin: 6px 0; text-align: center; }
+  .msg { display: flex; gap: 10px; align-items: flex-end; max-width: 70%; align-self: flex-start; margin-top: 8px; }
+  .msg.mine { align-self: flex-end; flex-direction: row-reverse; }
+  .msg .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start; }
+  .msg.mine .col { align-items: flex-end; }
+  .msg .who { font-size: 12px; color: var(--muted); margin: 0 0 1px 3px; font-weight: 500; }
+  .msg.mine .who { margin: 0 3px 1px 0; }
+  .msg .who time { margin-left: 6px; color: var(--dim); font-weight: 400; }
+  .bub { padding: 9px 14px; border-radius: 18px 18px 18px 6px; background: rgba(255,255,255,.06); border: 1px solid var(--line);
+         white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
+  .msg.mine .bub { background: var(--grad-mine); border-color: transparent; border-radius: 18px 18px 6px 18px; color: #fff;
+                   box-shadow: 0 6px 22px rgba(124,58,237,.35); }
+  .bub.pm { background: rgba(240,171,252,.08) !important; border: 1px dashed rgba(240,171,252,.55) !important; color: var(--text) !important;
+            box-shadow: none !important; }
+  .bub .pm-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--pink); margin-bottom: 3px; text-transform: uppercase; }
+  .bub.big { font-size: 40px; line-height: 1.15; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 2px; }
+  .bub.photo { padding: 5px; max-width: min(100%, 350px); }
+  .bub img { display: block; max-width: 100%; max-height: 300px; border-radius: 13px; cursor: zoom-in; }
+  .bub img + span, .bub .gone + span { display: block; margin: 7px 5px 2px; }
+  .bub .gone { display: block; font-style: italic; color: var(--muted); padding: 4px 9px; }
+  .msg.mine .bub .gone { color: rgba(255,255,255,.8); }
+  .msg.fresh { animation: pop .28s cubic-bezier(.2,.9,.3,1.3); }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+  form.send { display: flex; gap: 8px; padding: 12px 24px 18px; align-items: center; flex-wrap: wrap; }
+  button.icon { background: transparent; color: var(--muted); box-shadow: none; padding: 0; width: 42px; height: 42px; font-size: 20px;
+                border-radius: 12px; display: grid; place-items: center; }
+  button.icon:hover { background: var(--surface-2); }
+  #text { flex: 1 1 200px; min-width: 0; height: 46px; border-radius: 14px; background: rgba(255,255,255,.05); }
+  #sendBtn { height: 46px; padding: 0 22px; border-radius: 14px; }
+  #to { max-width: 180px; height: 46px; border-radius: 14px; }
+  #to.private { border-color: rgba(240,171,252,.7); color: var(--pink); font-weight: 600; box-shadow: 0 0 12px rgba(240,171,252,.2); }
+  #emojiPanel { position: absolute; bottom: 78px; left: 24px; background: rgba(19,19,31,.92); border: 1px solid var(--line-2);
+                border-radius: 18px; padding: 10px; display: none; grid-template-columns: repeat(8, 42px); gap: 2px;
+                box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 30px rgba(124,58,237,.2); z-index: 5; max-width: calc(100vw - 24px);
+                backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  #emojiPanel.open { display: grid; animation: pop .2s ease-out; }
+  #emojiPanel button { background: none; box-shadow: none; font-size: 24px; padding: 4px; border-radius: 10px; height: 42px; }
+  #emojiPanel button:hover { background: var(--surface-2); }
+  #viewer { position: fixed; inset: 0; background: rgba(5,5,12,.9); display: none; align-items: center; justify-content: center;
+            z-index: 10; cursor: zoom-out; backdrop-filter: blur(6px); }
   #viewer.open { display: flex; }
-  #viewer img { max-width: 95vw; max-height: 95vh; border-radius: 8px; }
+  #viewer img { max-width: 95vw; max-height: 95vh; border-radius: 12px; box-shadow: 0 0 60px rgba(124,58,237,.35); }
   #uploading { font-size: 13px; color: var(--muted); display: none; width: 100%; }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
-           padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; text-align: center; }
-  @media (max-width: 640px) {
-    aside { display: none; } .msg { max-width: 85%; }
-    #emojiPanel { grid-template-columns: repeat(7, 40px); }
-    #to { max-width: 120px; }
-    header { padding: 10px 12px; } #status { display: none; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: rgba(19,19,31,.95); color: var(--text);
+           border: 1px solid rgba(167,139,250,.45); box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 24px rgba(124,58,237,.35);
+           padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 20; max-width: 90vw; text-align: center; animation: pop .25s ease-out; }
+
+  @media (max-width: 760px) {
+    aside { display: none; }
+    .msg { max-width: 86%; }
+    header { padding: 10px 12px; gap: 10px; }
+    header .title b { font-size: 18px; }
+    .stack, #status { display: none; }
+    #copyLink { padding: 7px 10px; }
+    #log { padding: 10px 12px; }
+    form.send { padding: 8px 10px 12px; gap: 6px; }
     #text { flex-basis: 120px; }
-    .lobby .top { flex-wrap: wrap; }
-    .brand { font-size: 20px; }
+    #to { flex: 0 0 46px; width: 46px; max-width: 46px; padding: 0; color: transparent; text-indent: -999px;
+           -webkit-appearance: none; appearance: none; background: rgba(255,255,255,.05) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238d89b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / 19px no-repeat; }
+    #to.private { background: rgba(240,171,252,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0abfc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / 19px no-repeat; }
+    #sendBtn { padding: 0 16px; }
+    button.icon { width: 38px; }
+    #emojiPanel { grid-template-columns: repeat(7, 42px); left: 10px; }
+    .brand b { font-size: 21px; }
   }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="logo" viewBox="0 0 64 64">
-    <path d="M12 6h40a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H28L16 58v-10h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#2563eb"/>
-    <path d="M19 37V18l13 13 13-13v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  </symbol>
+  <symbol id="m" viewBox="0 0 24 24"><path d="M5 18V6l7 7 7-7v12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
-<form class="login" id="login" hidden>
-  <h1 class="brand"><svg class="logo"><use href="#logo"/></svg>Messaggio</h1>
+<form class="login glass" id="login" hidden>
+  <h1 class="brand"><span class="logo"><svg><use href="#m"/></svg></span><b>Messaggio</b></h1>
   <p id="authIntro">Zaloguj się nickiem i hasłem.</p>
   <label for="nick">Nick</label>
   <input id="nick" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false">
@@ -173,39 +243,39 @@
 
 <div class="lobby" id="lobby" hidden>
   <div class="top">
-    <h1 class="brand"><svg class="logo"><use href="#logo"/></svg>Messaggio</h1>
-    <span class="hello">Cześć, <b id="meNick"></b> <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
+    <h1 class="brand"><span class="logo"><svg><use href="#m"/></svg></span><b>Messaggio</b></h1>
+    <span class="hello"><span id="meAvatar"></span><b id="meNick"></b> <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
   </div>
-  <div class="card">
+  <div class="card glass">
     <h2>Twoje pokoje</h2>
     <p class="err" id="lobbyMsg" role="alert"></p>
     <ul class="list" id="roomList"></ul>
   </div>
-  <div class="card">
+  <div class="card glass">
     <h2>Znajomi</h2>
     <ul class="list" id="requestList"></ul>
     <ul class="list" id="friendList"></ul>
-    <form class="row" id="friendForm">
+    <form class="row-form" id="friendForm">
       <input id="friendNick" maxlength="20" placeholder="Nick znajomego" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Nick znajomego">
       <button>Zaproś</button>
     </form>
     <p class="err" id="friendErr" role="alert"></p>
   </div>
-  <form class="card" id="joinForm">
+  <form class="card glass" id="joinForm">
     <h2>Dołącz kodem</h2>
     <p class="hint">Wpisz kod pokoju, który dostałeś od znajomego.</p>
-    <div class="row">
+    <div class="row-form">
       <input id="joinCode" class="code-input" maxlength="12" placeholder="np. K7QM2X" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju">
       <button>Dołącz</button>
     </div>
     <p class="err" id="joinErr" role="alert"></p>
   </form>
-  <form class="card" id="createForm">
+  <form class="card glass" id="createForm">
     <h2>Utwórz pokój</h2>
     <p class="hint">Kod możesz wymyślić sam (4–8 liter lub cyfr) albo zostawić puste — wylosuję.</p>
-    <div class="row">
+    <div class="row-form">
       <input id="roomName" maxlength="40" placeholder="Nazwa pokoju" autocomplete="off" aria-label="Nazwa pokoju">
-      <input id="roomCode" class="code-input" maxlength="8" placeholder="Kod (opcjonalnie)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju" style="flex-basis:120px">
+      <input id="roomCode" class="code-input" maxlength="8" placeholder="Kod (opcjonalnie)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju" style="flex-basis:130px">
       <button>Utwórz</button>
     </div>
     <p class="err" id="createErr" role="alert"></p>
@@ -214,6 +284,7 @@
 
 <div class="app" id="app">
   <aside>
+    <div class="brand"><span class="logo"><svg><use href="#m"/></svg></span><b>Messaggio</b></div>
     <h2>Pokoje</h2>
     <ul id="sideRooms"></ul>
     <h2>Znajomi</h2>
@@ -225,15 +296,14 @@
   </aside>
   <main>
     <header>
-      <span class="left">
-        <button type="button" class="ghost" id="toLobby" title="Pokoje i znajomi" aria-label="Pokoje i znajomi">←<span class="dot" id="backDot" hidden></span></button>
+      <button type="button" class="ghost" id="toLobby" title="Pokoje i znajomi" aria-label="Pokoje i znajomi">←<span class="badge" id="backBadge" hidden></span></button>
+      <span class="title">
         <b id="title"></b>
         <span class="code-chip" id="codeChip" title="Kod pokoju — kliknij, żeby skopiować"></span>
       </span>
-      <span class="right">
-        <span id="status">łączenie…</span>
-        <button type="button" class="ghost" id="copyLink" title="Skopiuj link do pokoju">🔗 Zaproś</button>
-      </span>
+      <span class="stack" id="stack"></span>
+      <span id="status">łączenie…</span>
+      <button type="button" id="copyLink" title="Skopiuj link do pokoju">🔗 Zaproś</button>
     </header>
     <div id="log"></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
@@ -243,7 +313,7 @@
       <input type="file" id="file" accept="image/*" hidden>
       <select id="to" title="Do kogo" aria-label="Do kogo"><option value="">Do: wszyscy</option></select>
       <input id="text" placeholder="Napisz wiadomość…" autocomplete="off" maxlength="2000">
-      <button>Wyślij</button>
+      <button id="sendBtn">Wyślij</button>
       <div id="uploading">Wysyłanie zdjęcia…</div>
     </form>
   </main>
@@ -262,10 +332,31 @@ let members = [];            // [{nick, online}] w otwartej rozmowie
 let es = null, opens = 0;
 let loading = false, buffered = [], shown = new Set();
 let lastRead = {};
+let lastGroup = null, lastDay = null;
 
 const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
                "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
                "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
+
+/* ---------- awatary ---------- */
+const AV_COLORS = ["#f9a8d4", "#6ee7b7", "#93c5fd", "#c4b5fd", "#fcd34d", "#fdba74", "#67e8f9", "#bef264", "#fda4af", "#a5b4fc"];
+function colorFor(nick) {
+  let h = 0;
+  for (const ch of nick.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return AV_COLORS[h % AV_COLORS.length];
+}
+function initials(nick) {
+  const letters = [...nick].filter(c => /\p{L}/u.test(c));
+  return (letters.length ? letters.slice(0, 2).join("") : nick.slice(0, 2)).toUpperCase();
+}
+function avatar(nick, opts = {}) {
+  const a = el("span", "av" + (opts.sm ? " sm" : "") + (opts.online === true ? " on" : opts.online === false ? " off" : ""), initials(nick));
+  a.style.background = colorFor(nick);
+  a.title = nick;
+  a.setAttribute("aria-hidden", "true");
+  return a;
+}
+function badge(n) { return el("span", "badge", n > 9 ? "9+" : String(n)); }
 
 /* ---------- pamięć przeglądarki ---------- */
 let saved = {};
@@ -360,6 +451,7 @@ async function afterLogin(nick) {
   saved.nick = me; remember();
   loadRead();
   $("meNick").textContent = me;
+  $("meAvatar").replaceChildren(avatar(me, { sm: true }));
   await loadState();
   if (!me) return;
   opens = 0;
@@ -384,7 +476,8 @@ async function loadState() {
     // nie cofaj informacji o nowszej wiadomości, która przyszła w trakcie pobierania
     const newer = (list, key, prev) => list.map(x => {
       const old = prev.find(o => o[key] === x[key]);
-      return old && (old.last_ts || 0) > (x.last_ts || 0) ? { ...x, last_ts: old.last_ts, last_nick: old.last_nick } : x;
+      return old && (old.last_ts || 0) > (x.last_ts || 0)
+        ? { ...x, last_ts: old.last_ts, last_nick: old.last_nick, recent: old.recent } : x;
     });
     rooms = newer(s.rooms, "id", rooms); friends = newer(s.friends, "dm", friends); requests = s.requests;
   } catch {}
@@ -392,8 +485,10 @@ async function loadState() {
 }
 
 /* ---------- nieprzeczytane ---------- */
-function isUnread(id, ts, who) {
-  return !!ts && who !== me && ts > (lastRead[id] || 0) && !(current && current.id === id);
+function unread(id, entry) {
+  if (current && current.id === id) return 0;
+  const since = lastRead[id] || 0;
+  return (entry.recent || []).filter(ts => ts > since).length;
 }
 function markRead(id, ts) {
   if (ts && ts > (lastRead[id] || 0)) { lastRead[id] = ts; saveRead(); }
@@ -405,45 +500,47 @@ const friendTarget = f => ({ id: f.dm, name: f.nick, friend: f.nick, dm: true })
 function renderAll() {
   renderLobby();
   renderSide();
-  $("backDot").hidden = ![...rooms.map(r => isUnread(r.id, r.last_ts, r.last_nick)),
-                          ...friends.map(f => isUnread(f.dm, f.last_ts, f.last_nick))].some(Boolean);
-}
-
-function nameWithDot(text, unread) {
-  const n = el("span", "name" + (unread ? " unread" : ""), text);
-  if (unread) { const d = el("span", "dot"); d.title = "Nowe wiadomości"; n.append(d); }
-  return n;
+  const total = rooms.reduce((n, r) => n + unread(r.id, r), 0) + friends.reduce((n, f) => n + unread(f.dm, f), 0);
+  $("backBadge").hidden = !total;
+  $("backBadge").textContent = total > 9 ? "9+" : total;
 }
 
 function renderLobby() {
   const roomItems = rooms.map(r => {
     const li = el("li");
-    const meta = el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : ""));
+    const n = unread(r.id, r);
+    li.append(el("span", "hash", "#"), el("span", "name", r.name));
+    if (n) li.append(badge(n));
+    li.append(el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : "")));
     const btn = el("button", "ghost danger", r.owner === me ? "Usuń" : "Opuść");
     btn.type = "button";
     btn.onclick = e => { e.stopPropagation(); leaveRoom(r); };
-    li.append(nameWithDot(r.name, isUnread(r.id, r.last_ts, r.last_nick)), meta, btn);
+    li.append(btn);
     li.onclick = () => openChat(roomTarget(r));
     return li;
   });
   if (!roomItems.length) roomItems.push(el("li", "empty", "Nie masz jeszcze pokoi — utwórz własny albo dołącz kodem."));
   $("roomList").replaceChildren(...roomItems);
 
-  $("requestList").replaceChildren(...requests.map(n => {
+  $("requestList").replaceChildren(...requests.map(nick => {
     const li = el("li", "request");
+    const t = el("span", "t");
+    t.append(el("b", "", nick), " chce dodać cię do znajomych");
     const yes = el("button", "small", "Akceptuj");
     const no = el("button", "ghost", "Odrzuć");
     yes.type = no.type = "button";
-    yes.onclick = () => friendAction("/friends/accept", n);
-    no.onclick = () => friendAction("/friends/decline", n);
-    li.append(el("span", "", `${n} chce dodać cię do znajomych`), yes, no);
+    yes.onclick = () => friendAction("/friends/accept", nick);
+    no.onclick = () => friendAction("/friends/decline", nick);
+    li.append(avatar(nick, { sm: true }), t, yes, no);
     return li;
   }));
 
   const friendItems = friends.map(f => {
     const li = el("li");
-    li.append(el("span", "status" + (f.online ? " on" : "")), nameWithDot(f.nick, isUnread(f.dm, f.last_ts, f.last_nick)),
-              el("span", "meta", f.online ? "online" : "offline"));
+    const n = unread(f.dm, f);
+    li.append(avatar(f.nick, { online: f.online }), el("span", "name", f.nick));
+    if (n) li.append(badge(n));
+    li.append(el("span", "meta" + (f.online ? " on" : ""), f.online ? "online" : "offline"));
     const btn = el("button", "ghost danger", "Usuń");
     btn.type = "button";
     btn.onclick = e => {
@@ -462,16 +559,18 @@ function renderLobby() {
 function renderSide() {
   $("sideRooms").replaceChildren(...rooms.map(r => {
     const li = el("li", current && current.id === r.id ? "current" : "");
-    li.append(el("span", "n", r.name));
-    li.title = r.code;
-    if (isUnread(r.id, r.last_ts, r.last_nick)) li.append(el("span", "dot"));
+    const n = unread(r.id, r);
+    li.append(el("span", "hash", "#"), el("span", "n", r.name));
+    if (n) li.append(badge(n));
+    li.title = "Kod: " + r.code;
     li.onclick = () => { if (!current || current.id !== r.id) openChat(roomTarget(r)); };
     return li;
   }));
   $("sideFriends").replaceChildren(...friends.map(f => {
     const li = el("li", current && current.id === f.dm ? "current" : "");
-    li.append(el("span", "status" + (f.online ? " on" : "")), el("span", "n", f.nick));
-    if (isUnread(f.dm, f.last_ts, f.last_nick)) li.append(el("span", "dot"));
+    const n = unread(f.dm, f);
+    li.append(avatar(f.nick, { online: f.online }), el("span", "n", f.nick));
+    if (n) li.append(badge(n));
     li.onclick = () => { if (!current || current.id !== f.dm) openChat(friendTarget(f)); };
     return li;
   }));
@@ -484,18 +583,24 @@ function renderMembers() {
   const sorted = [...members].sort((a, b) => (b.online - a.online) || a.nick.localeCompare(b.nick, "pl"));
   $("users").replaceChildren(...sorted.map(m => {
     const li = el("li", m.nick === me ? "me" : dm ? "plain" : "");
-    li.append(el("span", "status" + (m.online ? " on" : "")), el("span", "n", m.nick === me ? m.nick + " (ty)" : m.nick));
+    li.append(avatar(m.nick, { sm: true, online: m.online }), el("span", "n", m.nick === me ? m.nick + " (ty)" : m.nick));
     if (m.nick !== me && !dm) {
-      li.append(el("span", "dm-hint", "✉"));
+      li.append(el("span", "dm-hint", "🔒 napisz"));
       li.onclick = () => setRecipient(m.nick);
     }
     return li;
   }));
+  // kółka osób w nagłówku
+  const others = sorted.filter(m => m.nick !== me);
+  const stack = others.slice(0, 4).map(m => avatar(m.nick, { sm: true }));
+  if (others.length > 4) { const more = el("span", "av sm more", "+" + (others.length - 4)); stack.push(more); }
+  $("stack").replaceChildren(...(dm ? [] : stack));
+
   const chosen = $("to").value;
-  const others = members.map(m => m.nick).filter(n => n !== me);
-  $("to").replaceChildren(new Option("Do: wszyscy", ""), ...others.map(n => new Option("🔒 " + n, n)));
-  $("to").value = others.includes(chosen) ? chosen : "";
-  if (!others.includes(chosen)) setRecipient("", true);
+  const names = others.map(m => m.nick);
+  $("to").replaceChildren(new Option("Do: wszyscy", ""), ...names.map(n => new Option("🔒 " + n, n)));
+  $("to").value = names.includes(chosen) ? chosen : "";
+  if (!names.includes(chosen)) setRecipient("", true);
 }
 
 function setRecipient(name, quiet) {
@@ -602,6 +707,11 @@ $("friendForm").onsubmit = async e => {
 };
 
 /* ---------- rozmowa ---------- */
+function clearLog(note) {
+  $("log").replaceChildren(...(note ? [el("div", "sys", note)] : []));
+  lastGroup = null; lastDay = null;
+}
+
 async function openChat(target) {
   current = target;
   saved.last = target.id; remember();
@@ -612,7 +722,7 @@ async function openChat(target) {
   $("to").hidden = target.dm;
   $("codeChip").textContent = target.code || "";
   document.title = target.name + " — Messaggio";
-  $("log").replaceChildren(el("div", "sys", "ładowanie…"));
+  clearLog("ładowanie…");
   shown = new Set();
   members = []; setRecipient("", true); renderMembers(); renderAll();
   loading = true; buffered = [];
@@ -628,18 +738,18 @@ async function openChat(target) {
     }
     data = await r.json();
   } catch {
-    if (current === target) { loading = false; $("log").replaceChildren(el("div", "sys", "Brak połączenia — spróbuj odświeżyć.")); }
+    if (current === target) { loading = false; clearLog("Brak połączenia — spróbuj odświeżyć."); }
     return;
   }
   if (current !== target) return;
   loading = false;
   members = data.members;
   renderMembers();
-  $("log").replaceChildren();
+  clearLog();
   if (!data.messages.length && !buffered.length)
-    $("log").append(el("div", "sys", target.dm ? `To początek twojej rozmowy z ${target.friend}.` : "Nie ma jeszcze wiadomości. Napisz coś!"));
+    $("log").append(el("div", "sys", target.dm ? `To początek twojej rozmowy z ${target.friend} ✨` : "Nie ma jeszcze wiadomości. Napisz coś! ✨"));
   const all = data.messages.concat(buffered);
-  all.forEach(addMessage);
+  all.forEach(m => addMessage(m));
   buffered = [];
   if (all.length) markRead(target.id, all[all.length - 1].ts);
   renderAll();
@@ -658,29 +768,28 @@ $("copyLink").onclick = () => copy(inviteLink(), "Skopiowano link — wyślij go
 function fmt(ts) {
   return new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 }
+function dayKey(ts) { const d = new Date(ts * 1000); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function dayLabel(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (dayKey(ts) === dayKey(now / 1000)) return "Dzisiaj";
+  if (dayKey(ts) === dayKey(y / 1000)) return "Wczoraj";
+  return d.toLocaleDateString("pl-PL", { day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
 
 const onlyEmoji = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,12}$/u.test(s)
                        && /\p{Extended_Pictographic}/u.test(s);
 
-function addMessage(m) {
-  if (m.id) { if (shown.has(m.id)) return; shown.add(m.id); }
-  const log = $("log");
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  const mine = m.nick === me;
-  const e = el("div", "msg" + (mine ? " mine" : "") + (m.to ? " dm" : ""));
-
-  const who = el("div", "who");
-  if (m.to) who.appendChild(el("b", "", mine ? `prywatnie do ${m.to}` : `prywatnie od ${m.nick}`));
-  else if (!mine) who.append(m.nick);
-  who.appendChild(el("time", "", fmt(m.ts)));
-
-  const bubble = el("div", "bubble");
+function makeBubble(m, mine) {
+  const bubble = el("div", "bub" + (m.to ? " pm" : ""));
+  bubble.title = fmt(m.ts);
+  if (m.to) bubble.appendChild(el("span", "pm-label", mine ? `🔒 prywatnie do ${m.to}` : "🔒 prywatnie do ciebie"));
   if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
     img.src = m.image;
     img.alt = m.desc || "Zdjęcie od " + m.nick;
-    img.onload = () => { if (atBottom || mine) log.scrollTop = log.scrollHeight; };
+    img.onload = () => { const log = $("log"); if (log.scrollHeight - log.scrollTop - log.clientHeight < 400) log.scrollTop = log.scrollHeight; };
     bubble.appendChild(img);
   } else if (m.image_gone) {
     const g = el("span", "gone", "📷 " + (m.desc || "Zdjęcie nie jest już dostępne"));
@@ -688,30 +797,62 @@ function addMessage(m) {
     bubble.appendChild(g);
   }
   if (m.text) {
-    if (!m.image && !m.image_gone && onlyEmoji(m.text)) bubble.classList.add("big");
+    if (!m.image && !m.image_gone && !m.to && onlyEmoji(m.text)) bubble.classList.add("big");
     bubble.appendChild(el("span", "", m.text));
   }
-  e.append(who, bubble);
-  log.appendChild(e);
+  return bubble;
+}
+
+function addMessage(m, live) {
+  if (m.id) { if (shown.has(m.id)) return; shown.add(m.id); }
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const mine = m.nick === me;
+  const day = dayKey(m.ts);
+  if (day !== lastDay) {
+    log.appendChild(el("div", "day", dayLabel(m.ts)));
+    lastDay = day; lastGroup = null;
+  }
+  const bubble = makeBubble(m, mine);
+  const g = lastGroup;
+  if (g && g.nick === m.nick && (g.to || "") === (m.to || "") && m.ts - g.ts < 300) {
+    g.col.appendChild(bubble);
+    g.ts = m.ts;
+    if (live) bubble.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+  } else {
+    const row = el("div", "msg" + (mine ? " mine" : "") + (live ? " fresh" : ""));
+    const col = el("div", "col");
+    const who = el("div", "who");
+    if (!mine && !(current && current.dm)) who.append(m.nick);
+    who.appendChild(el("time", "", fmt(m.ts)));
+    col.append(who, bubble);
+    if (!mine) row.append(avatar(m.nick));
+    row.append(col);
+    log.appendChild(row);
+    lastGroup = { nick: m.nick, to: m.to, ts: m.ts, col };
+  }
   if (atBottom || mine) log.scrollTop = log.scrollHeight;
 }
 
 function addSystem(text) {
   $("log").appendChild(el("div", "sys", text));
+  lastGroup = null;
   $("log").scrollTop = $("log").scrollHeight;
 }
 
 /* ---------- połączenie na żywo ---------- */
+function setStatus(text, live) { $("status").textContent = text; $("status").classList.toggle("live", !!live); }
+
 function connect() {
   closeStream();
   const stream = es = new EventSource("/events");
   es.onopen = () => {
-    $("status").textContent = "połączono";
+    setStatus("na żywo", true);
     if (opens++ > 0) { loadState(); if (current) openChat(current); }   // nadrabianie po przerwie
   };
   es.onerror = async () => {
     if (es !== stream) return;
-    $("status").textContent = "rozłączono — ponawiam…";
+    setStatus("łączenie…");
     try {
       const r = await fetch("/me");
       if (r.status === 401) return showLogin();
@@ -724,10 +865,13 @@ function connect() {
 function handleEvent(ev) {
   if (ev.type === "message") {
     const entry = rooms.find(r => r.id === ev.room) || friends.find(f => f.dm === ev.room);
-    if (entry) { entry.last_ts = ev.ts; entry.last_nick = ev.nick; }
+    if (entry) {
+      entry.last_ts = ev.ts; entry.last_nick = ev.nick;
+      if (ev.nick !== me) entry.recent = (entry.recent || []).concat(ev.ts).slice(-50);
+    }
     if (current && current.id === ev.room) {
       if (loading) buffered.push(ev);
-      else { addMessage(ev); markRead(ev.room, ev.ts); }
+      else { addMessage(ev, true); markRead(ev.room, ev.ts); }
     }
     renderAll();
   } else if (ev.type === "presence") {
@@ -739,7 +883,7 @@ function handleEvent(ev) {
     if (i >= 0) rooms[i] = { ...rooms[i], ...ev.room };
     if (current && current.id === ev.room.id) {
       members = ev.members; renderMembers();
-      if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju`);
+      if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju 👋`);
       if (ev.left) addSystem(`${ev.left} opuścił(a) pokój`);
     }
     renderAll();
