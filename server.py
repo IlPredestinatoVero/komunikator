@@ -858,11 +858,27 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- routing
 
+    def do_HEAD(self):
+        """Dla usług sprawdzających, czy strona żyje (np. UptimeRobot)."""
+        path = urlparse(self.path).path
+        self.send_response(200 if path in ("/", "/index.html", "/health") else 404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8" if path == "/health" else "text/html; charset=utf-8")
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_GET(self):
         url = urlparse(self.path)
         qs = parse_qs(url.query)
         try:
-            if url.path in ("/", "/index.html"):
+            if url.path == "/health":     # lekki adres do pingowania, bez bazy i bez strony
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", "2")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(b"ok")
+            elif url.path in ("/", "/index.html"):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     body = f.read()
                 self.send_response(200)
