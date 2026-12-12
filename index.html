@@ -32,6 +32,14 @@
                 min-width: 42px; }
   button.icon:hover { background: var(--other); }
   .login button { width: 100%; margin-top: 18px; }
+  .login button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); margin-top: 8px; }
+  .login .err { color: #dc2626; font-size: 14px; margin: 12px 0 0; min-height: 1em; }
+  .login .who-am-i { margin: 0 0 6px; }
+  .login .switch { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .login .switch a { color: var(--accent); cursor: pointer; }
+  [hidden] { display: none !important; }
+  header .right { display: flex; align-items: center; gap: 12px; }
+  header .logout { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
   .app { display: none; flex: 1; min-width: 0; }
   aside { width: 220px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
@@ -87,14 +95,24 @@
 </head>
 <body>
 
-<form class="login" id="login">
+<form class="login" id="login" hidden>
   <h1>Komunikator</h1>
-  <p>Podaj nick i pokój, aby dołączyć do rozmowy.</p>
-  <label for="nick">Nick</label>
-  <input id="nick" maxlength="30" required autofocus>
+  <div id="authFields">
+    <p id="authIntro">Zaloguj się nickiem i hasłem.</p>
+    <label for="nick">Nick</label>
+    <input id="nick" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <label for="password">Hasło</label>
+    <input id="password" type="password" maxlength="200" autocomplete="current-password">
+  </div>
+  <div id="loggedAs" hidden>
+    <p class="who-am-i">Zalogowany jako <b id="meNick"></b></p>
+  </div>
   <label for="room">Pokój</label>
   <input id="room" maxlength="40" value="ogolny">
-  <button>Dołącz</button>
+  <p class="err" id="authErr" role="alert"></p>
+  <button id="mainBtn">Zaloguj się</button>
+  <button type="button" class="secondary" id="logoutBtn" hidden>Wyloguj</button>
+  <span class="switch" id="switchMode"></span>
 </form>
 
 <div class="app" id="app">
@@ -106,7 +124,7 @@
     <p class="tip">Kliknij osobę, aby napisać do niej prywatnie.</p>
   </aside>
   <main>
-    <header><b id="title"></b><span id="status">łączenie…</span></header>
+    <header><b id="title"></b><span class="right"><span id="status">łączenie…</span><button type="button" class="logout" id="logoutTop">Wyloguj</button></span></header>
     <div id="log"></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
     <form class="send" id="send">
@@ -125,7 +143,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let nick, room, users = [];
+let nick, room, users = [], es = null, mode = "login";
 
 const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
                "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
@@ -137,20 +155,93 @@ try {
   if (saved.room) $("room").value = saved.room;
 } catch {}
 
-$("login").onsubmit = e => {
-  e.preventDefault();
-  nick = $("nick").value.trim();
+/* ---------- Logowanie ---------- */
+function setMode(m) {
+  mode = m;
+  const reg = m === "register";
+  $("authIntro").textContent = reg ? "Załóż konto — wybierz nick i hasło (min. 6 znaków)." : "Zaloguj się nickiem i hasłem.";
+  $("mainBtn").textContent = reg ? "Załóż konto" : "Zaloguj się";
+  $("password").autocomplete = reg ? "new-password" : "current-password";
+  $("switchMode").replaceChildren(reg ? "Masz już konto? " : "Nie masz konta? ");
+  const a = document.createElement("a");
+  a.textContent = reg ? "Zaloguj się" : "Załóż konto";
+  a.tabIndex = 0;
+  a.onclick = () => { setMode(reg ? "login" : "register"); $("authErr").textContent = ""; };
+  a.onkeydown = e => { if (e.key === "Enter") a.onclick(); };
+  $("switchMode").appendChild(a);
+}
+
+function showLogin(loggedNick) {
+  if (es) { es.close(); es = null; }
+  nick = loggedNick || null;
+  $("app").style.display = "none";
+  $("login").hidden = false;
+  $("authFields").hidden = !!nick;
+  $("loggedAs").hidden = !nick;
+  $("logoutBtn").hidden = !nick;
+  $("switchMode").hidden = !!nick;
+  $("meNick").textContent = nick || "";
+  $("authErr").textContent = "";
+  if (nick) { $("mainBtn").textContent = "Dołącz"; $("room").focus(); }
+  else { setMode(mode); $("password").value = ""; ($("nick").value ? $("password") : $("nick")).focus(); }
+}
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+function enterChat() {
   room = $("room").value.trim() || "ogolny";
-  if (!nick) return;
   try { localStorage.setItem("komunikator", JSON.stringify({ nick, room })); } catch {}
-  $("login").style.display = "none";
+  $("login").hidden = true;
   $("app").style.display = "flex";
   $("title").textContent = "# " + room;
   $("roomName").textContent = room;
   document.title = room + " — Komunikator";
+  $("log").replaceChildren();
   connect();
   $("text").focus();
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  if (nick) return enterChat();
+  const body = { nick: $("nick").value.trim(), password: $("password").value };
+  if (!body.nick || !body.password) { $("authErr").textContent = "Podaj nick i hasło."; return; }
+  $("mainBtn").disabled = true;
+  try {
+    const r = await api(mode === "register" ? "/register" : "/login", body);
+    if (!r.ok) { $("authErr").textContent = r.data.error || "Błąd " + r.status; return; }
+    nick = r.data.nick;
+    $("password").value = "";
+    enterChat();
+  } catch {
+    $("authErr").textContent = "Brak połączenia z serwerem.";
+  } finally {
+    $("mainBtn").disabled = false;
+  }
 };
+
+async function logout() {
+  try { await api("/logout"); } catch {}
+  showLogin(null);
+}
+$("logoutBtn").onclick = logout;
+$("logoutTop").onclick = logout;
+
+(async () => {
+  try {
+    const r = await fetch("/me");
+    if (r.ok) { nick = (await r.json()).nick; return enterChat(); }
+  } catch {}
+  showLogin(null);
+})();
 
 function fmt(ts) {
   return new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
@@ -240,9 +331,16 @@ function setUsers(list) {
 $("to").onchange = () => setRecipient($("to").value);
 
 function connect() {
-  const es = new EventSource(`/events?room=${encodeURIComponent(room)}&nick=${encodeURIComponent(nick)}`);
+  if (es) es.close();
+  es = new EventSource(`/events?room=${encodeURIComponent(room)}`);
   es.onopen = () => $("status").textContent = "połączono";
-  es.onerror = () => $("status").textContent = "rozłączono — ponawiam…";
+  es.onerror = async () => {
+    $("status").textContent = "rozłączono — ponawiam…";
+    try {
+      const r = await fetch("/me");
+      if (r.status === 401) showLogin(null);
+    } catch {}
+  };
   es.onmessage = e => {
     const ev = JSON.parse(e.data);
     if (ev.type === "history") { $("log").replaceChildren(); ev.messages.forEach(addMessage); }
@@ -257,8 +355,9 @@ async function post(payload) {
     const r = await fetch("/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room, nick, to: $("to").value, ...payload }),
+      body: JSON.stringify({ room, to: $("to").value, ...payload }),
     });
+    if (r.status === 401) { showLogin(null); return false; }
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
       addSystem("Nie udało się wysłać: " + (err.error || r.status));
