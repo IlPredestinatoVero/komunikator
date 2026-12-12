@@ -2489,16 +2489,46 @@ const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) 
 function updateComposerMode() { $("send").classList.toggle("has-text", !!$("text").value.trim() || !!(compose && compose.mode === "edit")); }
 $("text").addEventListener("input", updateComposerMode);
 
+const inAppBrowser = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|Snapchat|TikTok|musical_ly/i.test(navigator.userAgent);
+const appleWebKit = /apple/i.test(navigator.vendor || "");
+let recBusy = false;
 async function startRecording() {
-  if (!navigator.mediaDevices || !window.MediaRecorder) return toast("Ta przeglądarka nie nagrywa dźwięku.");
+  if (recorder || recBusy) return;
+  if (inAppBrowser) return toast("Przeglądarka w Messengerze/Instagramie nie nagrywa dźwięku — otwórz Messaggio w Safari lub Chrome (⋯ → Otwórz w przeglądarce).");
+  if (!window.isSecureContext) return toast("Nagrywanie działa tylko przez https://");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder)
+    return toast(isIOS ? "Nagrywanie wymaga iOS 14.5 lub nowszego — zaktualizuj telefon albo otwórz stronę w Safari." : "Ta przeglądarka nie nagrywa dźwięku — spróbuj w Chrome lub Safari.");
+  recBusy = true;
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { return toast("Brak dostępu do mikrofonu — zezwól na niego w ustawieniach strony (kłódka obok adresu)."); }
-  const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
-  recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
-  recChunks = []; recCancel = false; recStart = Date.now();
-  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
-  recorder.onstop = finishRecording;
-  recorder.start(250);
+  catch (e) {
+    recBusy = false;
+    const n = e && e.name;
+    if (n === "NotFoundError" || n === "OverconstrainedError") return toast("Nie znaleziono mikrofonu.");
+    if (n === "NotReadableError" || n === "AbortError") return toast("Mikrofon jest zajęty przez inną aplikację (np. rozmowę) — zamknij ją i spróbuj ponownie.");
+    return toast(isIOS
+      ? "Brak dostępu do mikrofonu — zezwól w Ustawienia → Safari → Mikrofon (albo „aA” obok adresu → Ustawienia witryny)."
+      : "Brak dostępu do mikrofonu — zezwól na niego w ustawieniach strony (kłódka obok adresu).");
+  }
+  // iPhone (każda przeglądarka na iOS to Safari w środku) najlepiej nagrywa i odtwarza mp4/AAC
+  const prefs = appleWebKit
+    ? ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm"]
+    : ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm", "audio/mp4"];
+  const type = prefs.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || "";
+  try {
+    try { recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }); }
+    catch { recorder = new MediaRecorder(recStream); }      // starsze telefony nie lubią opcji
+    recChunks = []; recCancel = false; recStart = Date.now(); recorder._type = type;
+    recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    recorder.onstop = finishRecording;
+    recorder.onerror = () => { toast("Błąd nagrywania — spróbuj ponownie."); recCancel = true; };
+    // na iPhonie start(timeslice) potrafi zgubić dane — tam nagrywamy w jednym kawałku
+    appleWebKit ? recorder.start() : recorder.start(1000);
+  } catch {
+    recStream.getTracks().forEach(t => t.stop());
+    recorder = null; recBusy = false;
+    return toast("Ta przeglądarka nie potrafi nagrywać — spróbuj w Chrome lub Safari.");
+  }
+  recBusy = false;
   $("send").classList.add("recording");
   $("recTime").textContent = "0:00";
   recTimer = setInterval(() => {
@@ -2509,21 +2539,41 @@ async function startRecording() {
 }
 function stopRecording(cancel) {
   if (!recorder) return;
-  recCancel = cancel;
+  recCancel = recCancel || cancel;
   clearInterval(recTimer);
-  if (recorder.state !== "inactive") recorder.stop();
+  if (recorder.state !== "inactive") { try { recorder.stop(); } catch { finishRecording(); } }
+}
+// czysty typ do data-URL: iPhone potrafi podać "audio/mp4; codecs=..." albo nawet "video/mp4"
+function audioType(t) {
+  t = String(t || "").split(";")[0].trim().toLowerCase().replace(/^video\//, "audio/");
+  return /^audio\/[\w.+-]+$/.test(t) ? t : "";
 }
 async function finishRecording() {
-  const duration = (Date.now() - recStart) / 1000;
-  const type = recorder.mimeType || "audio/webm";
-  recStream.getTracks().forEach(t => t.stop());
+  const rec = recorder;
+  if (!rec) return;
   recorder = null;
+  recBusy = true;
+  try { await sendRecording(rec); } finally { recBusy = false; }
+}
+async function sendRecording(rec) {
+  const duration = (Date.now() - recStart) / 1000;
+  clearInterval(recTimer);
+  // Safari czasem oddaje ostatni kawałek dopiero po zdarzeniu "stop"
+  for (let i = 0; i < 10 && !recChunks.length; i++) await new Promise(ok => setTimeout(ok, 100));
+  recStream && recStream.getTracks().forEach(t => t.stop());
+  recStream = null;
   $("send").classList.remove("recording");
-  if (recCancel || duration < 0.6) { if (!recCancel) toast("Za krótkie nagranie"); return; }
+  if (recCancel) return;
+  if (duration < 0.6) return toast("Za krótkie nagranie — przytrzymaj chwilę dłużej.");
+  if (!recChunks.length) return toast("Nie udało się nagrać dźwięku — spróbuj ponownie.");
+  const type = audioType(rec.mimeType) || audioType(recChunks[0].type) || audioType(rec._type) || (appleWebKit ? "audio/mp4" : "audio/webm");
   const blob = new Blob(recChunks, { type });
-  if (blob.size > 800_000) return toast("Nagranie jest za długie");
-  const dataUrl = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
-  await post({ audio: dataUrl.replace(/^data:audio\/([\w-]+);codecs=([^;,]+);base64/, (m, a, c) => `data:audio/${a};codecs=${c};base64`), duration });
+  recChunks = [];
+  if (blob.size > 1_450_000) return toast("Nagranie jest za duże — nagraj krótsze (do ok. minuty).");
+  const dataUrl = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); }).catch(() => "");
+  const b64 = String(dataUrl).slice(String(dataUrl).indexOf(",") + 1);
+  if (!dataUrl || !b64) return toast("Nie udało się przygotować nagrania.");
+  await post({ audio: `data:${type};base64,${b64}`, duration });
 }
 $("micBtn").onclick = () => startRecording();
 $("recCancel").onclick = () => stopRecording(true);
@@ -2534,6 +2584,24 @@ function waveBars(seed, n = 28) {
   let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return Array.from({ length: n }, (_, i) => { h = (h * 1103515245 + 12345) >>> 0; return 25 + (h % 75) * (0.55 + 0.45 * Math.sin(i / n * Math.PI)); });
 }
+const voiceUrls = new Map();
+function voiceUrl(m) {
+  const key = m.id + ":" + m.audio.length;
+  if (voiceUrls.has(key)) return voiceUrls.get(key);
+  let url = m.audio;
+  try {
+    const i = m.audio.indexOf(",");
+    const bin = atob(m.audio.slice(i + 1)), buf = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) buf[k] = bin.charCodeAt(k);
+    url = URL.createObjectURL(new Blob([buf], { type: audioType(m.audio.slice(5, i)) || "audio/webm" }));
+  } catch {}
+  voiceUrls.set(key, url);
+  if (voiceUrls.size > 40) {           // nie trzymamy w pamięci zbyt wielu nagrań
+    const [k0, u0] = voiceUrls.entries().next().value;
+    voiceUrls.delete(k0); if (u0.startsWith("blob:")) URL.revokeObjectURL(u0);
+  }
+  return url;
+}
 function renderVoice(bubble, m) {
   bubble.classList.add("voice");
   const dur = m.duration || 0;
@@ -2541,7 +2609,9 @@ function renderVoice(bubble, m) {
     bubble.append(el("span", "gone", `🎤 Wiadomość głosowa (${fmtDur(dur)}) — wygasła`));
     return;
   }
-  const audio = new Audio(m.audio); audio.preload = "metadata";
+  const audio = new Audio(); audio.preload = "none";
+  // nagranie ładujemy dopiero przy pierwszym ▶ (jako Blob — iPhone lepiej znosi to niż data-URL)
+  const load = () => { if (!audio.src) audio.src = voiceUrl(m); };
   const btn = el("button", "vplay", "▶"); btn.type = "button"; btn.setAttribute("aria-label", "Odtwórz wiadomość głosową");
   const wave = el("span", "vwave");
   for (const h of waveBars(m.id || "x")) { const bar = el("i"); bar.style.height = h + "%"; wave.append(bar); }
@@ -2558,6 +2628,7 @@ function renderVoice(bubble, m) {
     e.stopPropagation();
     if (audio.paused) {
       if (playing && playing !== audio) { playing.pause(); playing.dispatchEvent(new Event("pause")); }
+      load();
       audio.play().then(() => { btn.textContent = "❚❚"; playing = audio; }).catch(() => toast("Nie udało się odtworzyć nagrania w tej przeglądarce"));
     } else { audio.pause(); btn.textContent = "▶"; }
   };
@@ -2566,6 +2637,7 @@ function renderVoice(bubble, m) {
     e.stopPropagation();
     const total = audio.duration && isFinite(audio.duration) ? audio.duration : dur;
     if (!total) return;
+    load();
     const r = wave.getBoundingClientRect();
     audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * total;
     paint();

@@ -45,11 +45,12 @@ except ImportError:          # bez biblioteki czat działa, tylko bez opisów zd
 HERE = os.path.dirname(os.path.abspath(__file__))
 HISTORY_LIMIT = 200            # wiadomości na pokój (w pamięci i w bazie)
 IMAGES_IN_MEMORY = 10          # ile ostatnich zdjęć na pokój trzymać w pamięci
-MAX_BODY = 1_500_000           # maks. rozmiar żądania (zdjęcie po kompresji)
+MAX_BODY = 2_200_000           # maks. rozmiar żądania (zdjęcie / nagranie)
 MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
 IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
-AUDIO_RE = re.compile(r"^data:audio/(webm|ogg|mp4|mpeg|aac|x-m4a)(;codecs=[\w.,\- ]+)?;base64,[A-Za-z0-9+/=]+$")
-MAX_AUDIO = 1_100_000          # ok. 2 minuty nagrania w niskiej jakości
+# telefony podają różne typy (np. iPhone: "audio/mp4; codecs=\"mp4a.40.2\"") — akceptujemy każdy audio/*
+AUDIO_RE = re.compile(r'^data:audio/[\w.+-]{1,40}(;\s?[\w.+-]{1,30}=[\w.,+\- "]{1,60}){0,3};base64,[A-Za-z0-9+/=]+$')
+MAX_AUDIO = 2_000_000          # ok. 1,5 MB nagrania (iPhone nagrywa w wyższej jakości)
 NICK_RE = re.compile(r"^[\w.\-]{2,20}$")   # litery (też polskie), cyfry, _ . -
 MIN_PASSWORD, MAX_PASSWORD = 6, 200
 SESSION_TTL = 30 * 24 * 3600   # 30 dni
