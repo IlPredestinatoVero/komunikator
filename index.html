@@ -83,6 +83,16 @@
   .login p { margin: 0 0 14px; color: var(--muted); }
   .login input { width: 100%; }
   .login button { width: 100%; margin-top: 22px; padding: 13px; }
+  .login .err { display: flex; gap: 10px; align-items: flex-start; color: #ffe4e9; font-weight: 600; font-size: 15px;
+                background: rgba(251,113,133,.16); border: 1px solid rgba(251,113,133,.65); border-radius: 12px;
+                padding: 12px 14px; margin-top: 16px; box-shadow: 0 0 22px rgba(251,113,133,.25); }
+  .login .err::before { content: "⚠️"; }
+  .login .err:empty { display: none; }
+  .login .err.info { color: var(--text); background: var(--surface-2); border-color: var(--line-2); box-shadow: none; font-weight: 500; }
+  .login .err.info::before { content: "👋"; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+  input.invalid { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(251,113,133,.25) !important; }
   .login .switch { display: block; text-align: center; margin-top: 16px; font-size: 14px; color: var(--muted); }
   .login .switch a { color: var(--pink); cursor: pointer; font-weight: 600; }
 
@@ -99,8 +109,9 @@
   .code-input { text-transform: uppercase; letter-spacing: .18em; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
   .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: var(--font); }
   .list { list-style: none; margin: 10px 0 0; padding: 0; }
-  .list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 -12px; border-radius: 12px; cursor: pointer;
+  .list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 -12px; border-radius: 12px;
              transition: background .15s; }
+  .chat-btn { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
   .list li:hover { background: var(--surface-2); }
   .list .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -219,6 +230,8 @@
     button.icon { width: 38px; }
     #emojiPanel { grid-template-columns: repeat(7, 42px); left: 10px; }
     .brand b { font-size: 21px; }
+    .list .meta { display: none; }
+    .card { padding: 18px 16px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -378,6 +391,7 @@ function show(view) {
 }
 
 function toast(text) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
   const t = el("div", "toast", text);
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2800);
@@ -404,7 +418,7 @@ function setMode(m) {
   $("switchMode").replaceChildren(reg ? "Masz już konto? " : "Nie masz konta? ");
   const a = el("a", "", reg ? "Zaloguj się" : "Załóż konto");
   a.tabIndex = 0;
-  a.onclick = () => { setMode(reg ? "login" : "register"); $("authErr").textContent = ""; };
+  a.onclick = () => { setMode(reg ? "login" : "register"); $("authErr").textContent = ""; ["nick", "password"].forEach(id => $(id).classList.remove("invalid")); };
   a.onkeydown = e => { if (e.key === "Enter") a.onclick(); };
   $("switchMode").appendChild(a);
 }
@@ -417,6 +431,8 @@ function showLogin() {
   show("login");
   document.title = "Messaggio";
   $("authErr").textContent = inviteCode ? "Zaloguj się albo załóż konto, żeby dołączyć do pokoju." : "";
+  $("authErr").classList.toggle("info", !!inviteCode);
+  ["nick", "password"].forEach(id => $(id).classList.remove("invalid"));
   setMode(mode);
   $("password").value = "";
   ($("nick").value ? $("password") : $("nick")).focus();
@@ -425,19 +441,34 @@ function showLogin() {
 $("login").onsubmit = async e => {
   e.preventDefault();
   const body = { nick: $("nick").value.trim(), password: $("password").value };
-  if (!body.nick || !body.password) { $("authErr").textContent = "Podaj nick i hasło."; return; }
+  if (!body.nick || !body.password) { authError("Podaj nick i hasło.", [!body.nick ? "nick" : "password"]); return; }
   $("mainBtn").disabled = true;
   try {
     const r = await api(mode === "register" ? "/register" : "/login", body);
-    if (!r.ok) { $("authErr").textContent = r.data.error || "Błąd " + r.status; return; }
+    if (!r.ok) {
+      authError(r.status === 401 ? "Złe hasło albo nick. Sprawdź wielkość liter i spróbuj jeszcze raz." : r.data.error || "Błąd " + r.status,
+                r.status === 401 ? ["password", "nick"] : r.status === 409 ? ["nick"] : []);
+      return;
+    }
     $("password").value = "";
     await afterLogin(r.data.nick);
   } catch {
-    $("authErr").textContent = "Brak połączenia z serwerem.";
+    authError("Brak połączenia z serwerem.");
   } finally {
     $("mainBtn").disabled = false;
   }
 };
+
+function authError(text, fields = []) {
+  const box = $("authErr");
+  box.classList.remove("info");
+  box.textContent = text;
+  ["nick", "password"].forEach(id => $(id).classList.toggle("invalid", fields.includes(id)));
+  const card = $("login");
+  card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+  if (fields.includes("password")) { $("password").select(); $("password").focus(); }
+}
+["nick", "password"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("invalid")));
 
 async function logout() {
   closeStream();
@@ -505,6 +536,13 @@ function renderAll() {
   $("backBadge").textContent = total > 9 ? "9+" : total;
 }
 
+function chatButton(open) {
+  const b = el("button", "small chat-btn", "💬 Czat");
+  b.type = "button";
+  b.onclick = open;
+  return b;
+}
+
 function renderLobby() {
   const roomItems = rooms.map(r => {
     const li = el("li");
@@ -515,8 +553,7 @@ function renderLobby() {
     const btn = el("button", "ghost danger", r.owner === me ? "Usuń" : "Opuść");
     btn.type = "button";
     btn.onclick = e => { e.stopPropagation(); leaveRoom(r); };
-    li.append(btn);
-    li.onclick = () => openChat(roomTarget(r));
+    li.append(chatButton(() => openChat(roomTarget(r))), btn);
     return li;
   });
   if (!roomItems.length) roomItems.push(el("li", "empty", "Nie masz jeszcze pokoi — utwórz własny albo dołącz kodem."));
@@ -540,15 +577,13 @@ function renderLobby() {
     const n = unread(f.dm, f);
     li.append(avatar(f.nick, { online: f.online }), el("span", "name", f.nick));
     if (n) li.append(badge(n));
-    li.append(el("span", "meta" + (f.online ? " on" : ""), f.online ? "online" : "offline"));
     const btn = el("button", "ghost danger", "Usuń");
     btn.type = "button";
     btn.onclick = e => {
       e.stopPropagation();
       if (confirm(`Usunąć ${f.nick} ze znajomych? Wasza rozmowa zostanie skasowana.`)) friendAction("/friends/remove", f.nick);
     };
-    li.append(btn);
-    li.onclick = () => openChat(friendTarget(f));
+    li.append(chatButton(() => openChat(friendTarget(f))), btn);
     return li;
   });
   if (!friendItems.length && !requests.length)
