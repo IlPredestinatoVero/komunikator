@@ -60,6 +60,7 @@ MAX_ROOMS_PER_USER = 30
 MAX_FRIENDS = 200
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🔥")
 ROOM_COLORS = ("violet", "pink", "red", "orange", "yellow", "green", "cyan", "blue")
+WALLPAPERS = ("none", "dots", "grid", "waves", "stripes", "stars")
 AVATAR_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
 MAX_AVATAR = 200_000
 MAX_BIO = 160
@@ -476,7 +477,8 @@ def ensure_dm(a, b):
 
 def public_room(room):
     return {"id": room["id"], "code": room.get("code"), "name": room["name"], "owner": room["owner"],
-            "members": len(room["members"]), "dm": room["dm"], "color": room.get("color", "violet")}
+            "members": len(room["members"]), "dm": room["dm"], "color": room.get("color", "violet"),
+            "wallpaper": room.get("wallpaper", "dots")}
 
 
 def get_profile(nick):
@@ -582,6 +584,31 @@ def last_info(rid, nick):
         if visible_to(m, nick):
             return m.get("ts"), m.get("nick")
     return None, None
+
+
+def preview_of(m):
+    if m.get("deleted"):
+        return "🚫 Wiadomość usunięta"
+    if m.get("text"):
+        return " ".join(m["text"].split())[:90]
+    if "image" in m or m.get("image_gone"):
+        return "📷 Zdjęcie"
+    return ""
+
+
+def last_summary(rid, nick):
+    """Ostatnia wiadomość widoczna dla tej osoby — do podglądu na liście rozmów."""
+    for m in reversed(history.get(rid, [])):
+        if visible_to(m, nick):
+            return {"last_ts": m.get("ts"), "last_nick": m.get("nick"), "last_text": preview_of(m),
+                    "last_id": m.get("id"), "last_pm": bool(m.get("to"))}
+    return {"last_ts": None, "last_nick": None, "last_text": "", "last_id": None, "last_pm": False}
+
+
+def room_summary(room, nick):
+    people = [{"nick": m, "av": av_of(m)} for m in room["members"][:6]]
+    return dict(public_room(room), **last_summary(room["id"], nick),
+                recent=recent_from_others(room["id"], nick), people=people)
 
 
 def recent_from_others(rid, nick, limit=50):
@@ -766,8 +793,7 @@ def friends_state(nick):
     out = []
     for f in friends:
         rid = dm_id(nick, f)
-        ts, who = last_info(rid, nick)
-        out.append({"nick": f, "online": is_online(f), "dm": rid, "last_ts": ts, "last_nick": who,
+        out.append({"nick": f, "online": is_online(f), "dm": rid, **last_summary(rid, nick),
                     "recent": recent_from_others(rid, nick), "av": av_of(f)})
     reqs = requests_of(nick)
     return {"friends": out, "requests": reqs, "avatars": {n: av_of(n) for n in reqs + [nick]}}
@@ -777,11 +803,7 @@ def rooms_state(nick):
     rooms = [get_room(r) for r in my_rooms(nick)]
     rooms = [r for r in rooms if r and nick in r["members"]]
     ensure_history([r["id"] for r in rooms])
-    out = []
-    for r in rooms:
-        ts, who = last_info(r["id"], nick)
-        out.append(dict(public_room(r), last_ts=ts, last_nick=who, recent=recent_from_others(r["id"], nick)))
-    return out
+    return [room_summary(r, nick) for r in rooms]
 
 
 def push_friends(*nicks):
@@ -1017,7 +1039,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {"error": msg})
             set_my_rooms(nick, [room["id"]] + ids)
         record("create:" + nick.lower())
-        self.send_json(200, {"room": dict(public_room(room), last_ts=None, last_nick=None, recent=[])})
+        self.send_json(200, {"room": room_summary(room, nick)})
 
     def handle_room_join(self, data):
         nick = self.need_login()
@@ -1046,8 +1068,8 @@ class Handler(BaseHTTPRequestHandler):
                     {"type": "room_update", "room": public_room(room), "members": member_list(room), "joined": nick})
             send_to(set(room["members"]) - {nick}, {"type": "presence", "nick": nick, "online": is_online(nick)})
         ensure_history([code])
-        ts, who = last_info(code, nick)
-        self.send_json(200, {"room": dict(public_room(room), last_ts=ts, last_nick=who, recent=[])})
+        summary = room_summary(room, nick)
+        self.send_json(200, {"room": dict(summary, recent=[])})
 
     def handle_room_leave(self, data):
         """Właściciel usuwa pokój, pozostali z niego wychodzą."""
@@ -1081,17 +1103,26 @@ class Handler(BaseHTTPRequestHandler):
         if not nick:
             return
         rid = norm_id(data.get("code"))
-        color = data.get("color")
-        if color not in ROOM_COLORS:
-            return self.send_json(400, {"error": "nieznany kolor"})
+        changes = {}
+        if data.get("color") is not None:
+            if data["color"] not in ROOM_COLORS:
+                return self.send_json(400, {"error": "nieznany kolor"})
+            changes["color"] = data["color"]
+        if data.get("wallpaper") is not None:
+            if data["wallpaper"] not in WALLPAPERS:
+                return self.send_json(400, {"error": "nieznana tapeta"})
+            changes["wallpaper"] = data["wallpaper"]
+        if not changes:
+            return self.send_json(400, {"error": "nic do zmiany"})
         with data_lock:
             room = get_room(rid)
             if not room or room["dm"] or room["owner"] != nick:
-                return self.send_json(403, {"error": "kolor może zmienić tylko właściciel pokoju"})
-            room = dict(room, color=color)
+                return self.send_json(403, {"error": "wygląd pokoju może zmienić tylko właściciel"})
+            room = dict(room, **changes)
             save_room(room)
         send_to(set(room["members"]), {"type": "room_update", "room": public_room(room),
-                                       "members": member_list(room), "recolored": nick})
+                                       "members": member_list(room), "recolored": nick if "color" in changes else None,
+                                       "rewalled": nick if "wallpaper" in changes else None})
         self.send_json(200, {"ok": True, "room": public_room(room)})
 
     def handle_history(self, qs):
