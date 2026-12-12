@@ -19,6 +19,7 @@ Uruchom:  python3 server.py  [port]
 Otwórz:   http://localhost:8000
 """
 import base64
+import fnmatch
 import hashlib
 import hmac
 import json
@@ -138,6 +139,9 @@ class UpstashStore:
     def push_trim(self, key, value, keep):
         self.pipeline([["RPUSH", key, value], ["LTRIM", key, -keep, -1]])
 
+    def keys(self, pattern):
+        return self.cmd("KEYS", pattern) or []
+
     def lrange_many(self, keys):
         return self.pipeline([["LRANGE", k, 0, -1] for k in keys]) if keys else []
 
@@ -201,6 +205,10 @@ class FileStore:
                 out.append(list(item[0]) if item and isinstance(item[0], list) else [])
             return out
 
+    def keys(self, pattern):
+        with self.lock:
+            return [k for k in list(self.data) if fnmatch.fnmatchcase(k, pattern) and self._live(k)]
+
     def pipeline(self, cmds):
         out = []
         for c in cmds:
@@ -262,6 +270,9 @@ class CachedStore:
     def pipeline(self, cmds):
         return self.inner.pipeline(cmds)
 
+    def keys(self, pattern):
+        return self.inner.keys(pattern)
+
 
 def make_store():
     url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
@@ -318,13 +329,38 @@ def check_login(nick, password):
     return acct["nick"] if hmac.compare_digest(digest, acct["hash"]) else None
 
 
+ADMINS = {n.strip().lower() for n in os.environ.get("MESSAGGIO_ADMINS", "").split(",") if n.strip()}
+
+
+def is_admin(nick):
+    return bool(nick) and nick.lower() in ADMINS
+
+
+def save_account(acct):
+    store.set("acct:" + acct["nick"].lower(), json.dumps(acct))
+
+
+def ban_info(acct):
+    """Aktywna blokada konta albo None (blokada czasowa sama wygasa)."""
+    ban = acct.get("ban")
+    if not ban or (ban.get("until") and ban["until"] < time.time()):
+        return None
+    return ban_public(ban)
+
+
+def ban_public(ban):
+    return {"until": ban.get("until"), "reason": ban.get("reason", "")}
+
+
 session_cache = {}   # token -> (nick, ważne_do)
 cache_lock = threading.Lock()
 
 
 def new_session(nick):
+    """Sesja zapamiętuje „epokę” konta — wylogowanie wszędzie po prostu ją zwiększa."""
     token = secrets.token_urlsafe(32)
-    store.set("sess:" + token, nick, ttl=SESSION_TTL)
+    epoch = (get_account(nick) or {}).get("epoch", 0)
+    store.set("sess:" + token, f"{nick}|{epoch}", ttl=SESSION_TTL)
     with cache_lock:
         session_cache[token] = (nick, time.time() + 300)
     return token
@@ -337,11 +373,28 @@ def session_nick(token):
         hit = session_cache.get(token)
         if hit and hit[1] > time.time():
             return hit[0]
-    nick = store.get("sess:" + token)
-    if nick:
-        with cache_lock:
-            session_cache[token] = (nick, time.time() + 300)
+    raw = store.get("sess:" + token)
+    if not raw:
+        return None
+    nick, _, epoch = raw.rpartition("|") if "|" in raw else (raw, "", "0")
+    acct = get_account(nick)
+    if not acct or str(acct.get("epoch", 0)) != epoch or ban_info(acct):
+        return None
+    with cache_lock:
+        session_cache[token] = (nick, time.time() + 300)
     return nick
+
+
+def log_out_everywhere(nick, event):
+    """Unieważnia sesje w pamięci i zamyka otwarte połączenia tej osoby."""
+    with cache_lock:
+        for t in [t for t, (n, _) in session_cache.items() if n == nick]:
+            del session_cache[t]
+    send_to({nick}, event)
+    with lock:
+        for n, q in clients.values():
+            if n == nick:
+                q.put(None)
 
 
 def end_session(token):
@@ -825,10 +878,12 @@ class Handler(BaseHTTPRequestHandler):
                 nick = self.need_login()
                 if nick:
                     with data_lock:
-                        state = {"nick": nick, "rooms": rooms_state(nick), **friends_state(nick)}
+                        state = {"nick": nick, "admin": is_admin(nick), "rooms": rooms_state(nick), **friends_state(nick)}
                     self.send_json(200, state)
             elif url.path == "/history":
                 self.handle_history(qs)
+            elif url.path == "/admin/overview":
+                self.handle_admin_overview()
             elif url.path == "/profile":
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
@@ -856,6 +911,9 @@ class Handler(BaseHTTPRequestHandler):
             "/typing": self.handle_typing, "/rooms/color": self.handle_room_color,
             "/profile": self.handle_profile_set, "/profile/avatar": self.handle_avatar_set,
             "/password": self.handle_password,
+            "/admin/ban": self.handle_admin_ban, "/admin/unban": self.handle_admin_unban,
+            "/admin/kick": self.handle_admin_kick, "/admin/password": self.handle_admin_password,
+            "/admin/room/delete": self.handle_admin_room_delete, "/admin/announce": self.handle_admin_announce,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -898,6 +956,9 @@ class Handler(BaseHTTPRequestHandler):
             record("ip:" + ip)
             record("nick:" + nick.lower())
             return self.send_json(401, {"error": "zły nick lub hasło"})
+        ban = ban_info(get_account(real))
+        if ban:
+            return self.send_json(403, {"error": "konto jest zablokowane", "ban": ban})
         token = new_session(real)
         self.send_json(200, {"nick": real}, cookie=self.cookie_header(token, SESSION_TTL))
 
@@ -1172,7 +1233,8 @@ class Handler(BaseHTTPRequestHandler):
         prof = get_profile(who)
         self.send_json(200, {"nick": who, "bio": prof.get("bio", ""), "av": prof.get("av", 0),
                              "online": is_online(who), "me": who == nick,
-                             "friend": who in friends_of(nick), "invited": nick in requests_of(who)})
+                             "friend": who in friends_of(nick), "invited": nick in requests_of(who),
+                             "admin": is_admin(who)})
 
     def handle_avatar(self, qs):
         if not self.need_login():
@@ -1241,6 +1303,126 @@ class Handler(BaseHTTPRequestHandler):
         salt, digest = hash_password(new)
         store.set("acct:" + nick.lower(), json.dumps(dict(acct, salt=salt, hash=digest)))
         self.send_json(200, {"ok": True})
+
+    # --- panel admina
+
+    def need_admin(self):
+        nick = self.need_login()
+        if nick and not is_admin(nick):
+            self.send_json(403, {"error": "tylko dla administratora"})
+            return None
+        return nick
+
+    def handle_admin_overview(self):
+        if not self.need_admin():
+            return
+        acct_keys = sorted(store.keys("acct:*"))
+        accts = [json.loads(raw) for raw in store.pipeline([["GET", k] for k in acct_keys]) if raw] if acct_keys else []
+        room_keys = [k for k in store.keys("room:*") if not k.startswith("room:~")]
+        rooms = [json.loads(raw) for raw in store.pipeline([["GET", k] for k in room_keys]) if raw] if room_keys else []
+        users = [{"nick": a["nick"], "created": a.get("created"), "online": is_online(a["nick"]),
+                  "admin": is_admin(a["nick"]), "ban": ban_info(a), "av": av_of(a["nick"])} for a in accts]
+        users.sort(key=lambda u: (not u["online"], u["nick"].lower()))
+        rooms_out = [{"id": r.get("id", r.get("code")), "code": r.get("code"), "name": r.get("name", ""),
+                      "owner": r.get("owner"), "members": len(r.get("members", [])), "color": r.get("color", "violet")}
+                     for r in rooms]
+        rooms_out.sort(key=lambda r: r["name"].lower())
+        with lock:
+            online = len({n for n, _ in clients.values()})
+        self.send_json(200, {"users": users, "rooms": rooms_out,
+                             "stats": {"users": len(users), "online": online, "rooms": len(rooms_out),
+                                       "banned": sum(1 for u in users if u["ban"])}})
+
+    def admin_target(self, data):
+        admin = self.need_admin()
+        if not admin:
+            return None, None
+        acct = get_account(clean(data.get("nick"), 40))
+        if not acct:
+            self.send_json(404, {"error": "nie ma takiego użytkownika"})
+            return None, None
+        if is_admin(acct["nick"]):
+            self.send_json(400, {"error": "nie można tego zrobić administratorowi"})
+            return None, None
+        return admin, acct
+
+    def handle_admin_ban(self, data):
+        admin, acct = self.admin_target(data)
+        if not acct:
+            return
+        try:
+            hours = float(data.get("hours") or 0)
+        except (TypeError, ValueError):
+            hours = 0
+        reason = clean(data.get("reason"), 200)
+        ban = {"until": time.time() + hours * 3600 if hours > 0 else None, "reason": reason, "by": admin, "at": time.time()}
+        with data_lock:
+            acct = get_account(acct["nick"])
+            save_account(dict(acct, ban=ban, epoch=acct.get("epoch", 0) + 1))
+        log_out_everywhere(acct["nick"], {"type": "banned", "ban": ban_public(ban)})
+        self.send_json(200, {"ok": True})
+
+    def handle_admin_unban(self, data):
+        admin, acct = self.admin_target(data)
+        if not acct:
+            return
+        with data_lock:
+            acct = get_account(acct["nick"])
+            save_account({k: v for k, v in acct.items() if k != "ban"})
+        self.send_json(200, {"ok": True})
+
+    def handle_admin_kick(self, data):
+        admin, acct = self.admin_target(data)
+        if not acct:
+            return
+        with data_lock:
+            acct = get_account(acct["nick"])
+            save_account(dict(acct, epoch=acct.get("epoch", 0) + 1))
+        log_out_everywhere(acct["nick"], {"type": "kicked"})
+        self.send_json(200, {"ok": True})
+
+    def handle_admin_password(self, data):
+        admin, acct = self.admin_target(data)
+        if not acct:
+            return
+        password = str(data.get("password") or "")
+        if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+            return self.send_json(400, {"error": f"hasło musi mieć co najmniej {MIN_PASSWORD} znaków"})
+        salt, digest = hash_password(password)
+        with data_lock:
+            acct = get_account(acct["nick"])
+            save_account(dict(acct, salt=salt, hash=digest, epoch=acct.get("epoch", 0) + 1))
+        log_out_everywhere(acct["nick"], {"type": "kicked", "reason": "password"})
+        self.send_json(200, {"ok": True})
+
+    def handle_admin_room_delete(self, data):
+        admin = self.need_admin()
+        if not admin:
+            return
+        rid = norm_id(data.get("code"))
+        with data_lock:
+            room = get_room(rid)
+            if not room or room["dm"]:
+                return self.send_json(404, {"error": "nie ma takiego pokoju"})
+            for member in room["members"]:
+                set_my_rooms(member, [c for c in my_rooms(member) if c != rid])
+            store.delete("room:" + rid)
+            drop_history(rid)
+        send_to(set(room["members"]), {"type": "room_removed", "id": rid, "name": room["name"], "by": admin,
+                                       "deleted": True, "admin": True})
+        self.send_json(200, {"ok": True})
+
+    def handle_admin_announce(self, data):
+        admin = self.need_admin()
+        if not admin:
+            return
+        text = clean(data.get("text"), 500)
+        if not text:
+            return self.send_json(400, {"error": "wpisz treść ogłoszenia"})
+        with lock:
+            everyone = {n for n, _ in clients.values()}
+        send_to(everyone, {"type": "announce", "text": text, "by": admin, "ts": time.time()})
+        self.send_json(200, {"ok": True, "sent_to": len(everyone)})
 
     # --- reakcje, edycja, usuwanie, „pisze…”
 
@@ -1316,10 +1498,14 @@ class Handler(BaseHTTPRequestHandler):
         touched = []
         with hist_lock:
             n, m = find_message(room["id"], mid)
-            if m is None or m.get("nick") != nick:
+            moderator = is_admin(nick) and not room["dm"]
+            if m is None or (m.get("nick") != nick and not moderator):
                 m = None
             else:
+                by_admin = m.get("nick") != nick
                 m = {k: m[k] for k in ("type", "id", "room", "nick", "ts", "to") if k in m}
+                if by_admin:
+                    m["by_admin"] = True
                 m["deleted"] = True
                 msgs = history[room["id"]]
                 msgs[n] = m
@@ -1424,5 +1610,6 @@ if __name__ == "__main__":
     server.daemon_threads = True
     print(f"Messaggio działa: http://localhost:{port}")
     print(f"Konta przechowywane w: {store.name}")
-    print(f"Opisy zdjęć: {ai_status}", flush=True)
+    print(f"Opisy zdjęć: {ai_status}")
+    print("Administratorzy: " + (", ".join(sorted(ADMINS)) if ADMINS else "brak (ustaw MESSAGGIO_ADMINS)"), flush=True)
     server.serve_forever()

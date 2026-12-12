@@ -107,6 +107,52 @@
   .pw-msg { margin: 2px 0 0; font-size: 14px; }
   .pw-msg:empty { display: none; }
   .pw-msg.ok { color: var(--online); }
+  .admin-btn { color: var(--pink); border-color: rgba(240,171,252,.45); }
+  .sheet.wide { width: min(880px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; }
+  .admin-head h3 { margin: 0 0 14px; font-size: 22px; }
+  .admin-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; }
+  .stat b { font-size: 24px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin: 16px 0 12px; border-bottom: 1px solid var(--line); }
+  .tab { background: none; box-shadow: none; color: var(--muted); border-radius: 10px 10px 0 0; padding: 9px 14px; font-weight: 600;
+         border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.sel { color: var(--text); border-bottom-color: var(--pink); }
+  .tab:hover { background: var(--surface-2); filter: none; }
+  .admin-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .admin-search { width: 100%; }
+  .admin-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
+  .admin-list li { margin: 0; }
+  .admin-row { flex-wrap: wrap; }
+  .admin-row .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ban-chip { font-size: 12px; color: #ffd0d8; background: rgba(251,113,133,.14); border: 1px solid rgba(251,113,133,.45);
+              border-radius: 8px; padding: 2px 8px; margin-top: 4px; align-self: flex-start; white-space: normal; }
+  .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 8px; padding: 12px; border-radius: 12px;
+                 background: var(--surface); border: 1px dashed var(--line-2); }
+  .inline-form input { flex: 1 1 200px; min-width: 0; }
+  .inline-form .lbl { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+  .inline-form .lbl.ok { color: var(--online); }
+  .danger-btn { background: linear-gradient(135deg, #e11d48, #f97316); box-shadow: 0 0 16px rgba(225,29,72,.4); }
+  .admin-body textarea { width: 100%; }
+  .announce { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 30;
+              width: min(560px, 92vw); display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 18px; border-radius: 16px;
+              background: rgba(19,19,31,.97); border: 1px solid rgba(240,171,252,.55);
+              box-shadow: 0 16px 40px rgba(0,0,0,.55), 0 0 30px rgba(236,72,153,.3); animation: pop .3s ease-out; }
+  .announce .t { flex: 1; display: flex; flex-direction: column; gap: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .announce b { color: var(--pink); font-size: 13px; }
+  .admin-badge { font-size: 12px; font-weight: 700; color: var(--pink); background: rgba(240,171,252,.12);
+                 border: 1px solid rgba(240,171,252,.45); border-radius: 999px; padding: 2px 10px; }
+  @media (max-width: 760px) {
+    .sheet.wide { height: 100%; padding: 22px 16px 16px; }
+    .admin-stats { gap: 6px; }
+    .stat { padding: 7px 8px; border-radius: 10px; }
+    .stat b { font-size: 18px; }
+    .stat span { font-size: 10px; }
+    .tabs { gap: 2px; margin: 12px 0 10px; }
+    .tab { padding: 8px 9px; font-size: 13px; white-space: nowrap; }
+    .admin-row .acts { flex-basis: 100%; padding-left: 42px; }
+    .admin-row .acts button { padding: 5px 9px; font-size: 12px; }
+  }
   .me-btn { display: flex; align-items: center; gap: 10px; background: transparent; box-shadow: none; padding: 4px 10px 4px 4px;
             border: 1px solid var(--line-2); border-radius: 999px; color: var(--text); font-weight: 600; font-size: 14px; }
   .me-btn:hover { background: var(--surface-2); filter: none; }
@@ -399,6 +445,7 @@
   <div class="top">
     <h1 class="brand"><span class="logo"><svg><use href="#m"/></svg></span><b>Messaggio</b></h1>
     <span class="hello"><button type="button" class="me-btn" id="meBtn" title="Mój profil"><span id="meAvatar"></span><span id="meNick"></span></button>
+      <button type="button" class="ghost admin-btn" id="adminBtn" hidden>🛡️ Panel admina</button>
       <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
   </div>
   <div class="lobby-grid">
@@ -671,6 +718,7 @@ $("login").onsubmit = async e => {
   $("mainBtn").disabled = true;
   try {
     const r = await api(mode === "register" ? "/register" : "/login", body);
+    if (r.status === 403 && r.data.ban) { authError(banMessage(r.data.ban)); return; }
     if (!r.ok) {
       authError(r.status === 401 ? "Złe hasło albo nick. Sprawdź wielkość liter i spróbuj jeszcze raz." : r.data.error || "Błąd " + r.status,
                 r.status === 401 ? ["password", "nick"] : r.status === 409 ? ["nick"] : []);
@@ -698,6 +746,7 @@ function authError(text, fields = []) {
 
 async function logout() {
   closeStream();
+  mode = "login";
   try { await api("/logout"); } catch {}
   showLogin();
 }
@@ -745,6 +794,7 @@ async function loadState() {
     });
     rooms = newer(s.rooms, "id", rooms); friends = newer(s.friends, "dm", friends); requests = s.requests;
     noteAvatars(s.avatars); friends.forEach(f => avatarVer[f.nick] = f.av); renderMe();
+    isAdmin = !!s.admin; $("adminBtn").hidden = !isAdmin;
   } catch {}
   renderAll();
 }
@@ -1082,7 +1132,7 @@ function makeBubble(m, mine) {
   bubble.title = fmt(m.ts);
   if (m.deleted) {
     bubble.classList.add("deleted");
-    bubble.textContent = "🚫 Wiadomość usunięta";
+    bubble.textContent = m.by_admin ? "🛡️ Wiadomość usunięta przez administratora" : "🚫 Wiadomość usunięta";
     return bubble;
   }
   if (m.to) bubble.appendChild(el("span", "pm-label", mine ? `🔒 prywatnie do ${m.to}` : "🔒 prywatnie do ciebie"));
@@ -1150,6 +1200,8 @@ function makeActions(m, mine) {
   if (mine) {
     btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
     btn("🗑", "Usuń", () => { closeItems(); removeMessage(m); });
+  } else if (isAdmin && current && !current.dm) {
+    btn("🛡️🗑", "Usuń jako administrator", () => { closeItems(); removeMessage(m); });
   }
   return bar;
 }
@@ -1355,7 +1407,7 @@ function handleEvent(ev) {
   } else if (ev.type === "room_removed") {
     rooms = rooms.filter(r => r.id !== ev.id);
     if (current && current.id === ev.id)
-      showLobby(ev.deleted && ev.by !== me ? `Pokój „${ev.name}” został usunięty przez właściciela.` : "");
+      showLobby(ev.deleted && ev.by !== me ? `Pokój „${ev.name}” został usunięty przez ${ev.admin ? "administratora" : "właściciela"}.` : "");
     else renderAll();
   } else if (ev.type === "friends") {
     applyFriends(ev);
@@ -1364,6 +1416,13 @@ function handleEvent(ev) {
       if (loading) buffered.push({ __update: ev.message });
       else applyUpdate(ev.message);
     }
+  } else if (ev.type === "banned") {
+    closeStream(); loginNotice(banMessage(ev.ban), true);
+  } else if (ev.type === "kicked") {
+    closeStream();
+    loginNotice(ev.reason === "password" ? "Administrator ustawił Ci nowe hasło. Zaloguj się nim." : "Administrator wylogował Cię ze wszystkich urządzeń.", false);
+  } else if (ev.type === "announce") {
+    showAnnouncement(ev);
   } else if (ev.type === "profile") {
     avatarVer[ev.nick] = ev.av;
     refreshAvatars(ev.nick);
@@ -1502,6 +1561,7 @@ $("modal").addEventListener("click", e => { if (e.target === $("modal")) closeMo
 function sheetHead(p) {
   const head = el("div", "profile-head");
   head.append(avatar(p.nick, { xl: true, online: p.me ? undefined : p.online, click: false }), el("h3", "", p.nick));
+  if (p.admin) head.append(el("span", "admin-badge", "🛡️ Administrator"));
   if (!p.me) head.append(el("span", "pstatus" + (p.online ? " on" : ""), p.online ? "● online" : "offline"));
   head.append(el("p", "bio" + (p.bio ? "" : " empty"), p.bio || (p.me ? "Nie masz jeszcze opisu." : "Brak opisu.")));
   return head;
@@ -1511,6 +1571,7 @@ function openSheet(nick, children) {
   const close = el("button", "ghost close", "✕");
   close.type = "button"; close.title = "Zamknij"; close.onclick = closeModal;
   $("sheet").replaceChildren(close, ...children);
+  $("sheet").classList.remove("wide");
   $("modal").dataset.nick = nick;
   $("modal").hidden = false;
 }
@@ -1653,6 +1714,191 @@ $("installBtn").onclick = async () => {
 };
 $("installClose").onclick = () => { saved.installDismissed = true; remember(); renderInstall(); };
 renderInstall();
+
+/* ---------- panel admina ---------- */
+let isAdmin = false, adminData = null, adminTab = "users", adminQuery = "";
+function fmtDate(ts, withTime) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  return withTime ? d.toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+                  : d.toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" });
+}
+function banMessage(ban) {
+  return "Twoje konto jest zablokowane " + (ban.until ? "do " + fmtDate(ban.until, true) : "na stałe") +
+         (ban.reason ? `. Powód: ${ban.reason}` : "") + ".";
+}
+function loginNotice(text, error) {
+  mode = "login";
+  showLogin();
+  if (error) authError(text);
+  else { $("authErr").textContent = text; $("authErr").classList.add("info"); }
+}
+
+async function openAdmin() {
+  try {
+    const r = await fetch("/admin/overview");
+    if (r.status === 401) return showLogin();
+    if (!r.ok) return toast("Brak dostępu do panelu admina");
+    adminData = await r.json();
+  } catch { return toast("Brak połączenia z serwerem"); }
+  adminData.users.forEach(u => avatarVer[u.nick] = u.av);
+  renderAdmin();
+}
+
+function renderAdmin() {
+  const d = adminData;
+  const head = el("div", "admin-head");
+  head.append(el("h3", "", "🛡️ Panel admina"));
+  const stats = el("div", "admin-stats");
+  for (const [n, label] of [[d.stats.users, "kont"], [d.stats.online, "online"], [d.stats.rooms, "pokoi"], [d.stats.banned, "zablokowanych"]]) {
+    const st = el("div", "stat"); st.append(el("b", "", String(n)), el("span", "", label)); stats.append(st);
+  }
+  const tabs = el("div", "tabs");
+  for (const [key, label] of [["users", "👥 Użytkownicy"], ["rooms", "# Pokoje"], ["announce", "📢 Ogłoszenie"]]) {
+    const t = el("button", "tab" + (adminTab === key ? " sel" : ""), label);
+    t.type = "button"; t.onclick = () => { adminTab = key; renderAdmin(); };
+    tabs.append(t);
+  }
+  const body = el("div", "admin-body");
+  if (adminTab === "users") renderAdminUsers(body);
+  else if (adminTab === "rooms") renderAdminRooms(body);
+  else renderAdminAnnounce(body);
+  openSheet("__admin", [head, stats, tabs, body]);
+  $("sheet").classList.add("wide");
+}
+
+async function adminCall(path, body, okText) {
+  const r = await api(path, body);
+  if (!r.ok) { if (r.status !== 401) toast(r.data.error || "Nie udało się"); return null; }
+  if (okText) toast(okText);
+  return r.data;
+}
+
+function renderAdminUsers(body) {
+  const search = document.createElement("input");
+  search.placeholder = "Szukaj po nicku…"; search.value = adminQuery; search.className = "admin-search";
+  const list = el("ul", "list admin-list");
+  const fill = () => {
+    const q = adminQuery.toLowerCase();
+    list.replaceChildren(...adminData.users.filter(u => u.nick.toLowerCase().includes(q)).map(u => adminUserRow(u)));
+    if (!list.children.length) list.append(el("li", "empty", "Nikogo nie znaleziono."));
+  };
+  search.oninput = () => { adminQuery = search.value; fill(); };
+  fill();
+  body.append(search, list);
+  setTimeout(() => search.focus(), 0);
+}
+
+function adminUserRow(u) {
+  const li = el("li", "admin-row");
+  const info = el("span", "info");
+  const name = el("span", "name", u.nick + (u.admin ? " 🛡️" : "") + (u.nick === me ? " (ty)" : ""));
+  const meta = el("span", "meta", (u.created ? "konto od " + fmtDate(u.created) : "") + (u.online ? " · online" : ""));
+  info.append(name, meta);
+  if (u.ban) info.append(el("span", "ban-chip", "🚫 zablokowany " + (u.ban.until ? "do " + fmtDate(u.ban.until, true) : "na stałe") + (u.ban.reason ? ` — ${u.ban.reason}` : "")));
+  li.append(avatar(u.nick, { online: u.online }), info);
+  if (u.admin) return li;
+  const acts = el("span", "acts");
+  const b = (label, cls, fn) => { const x = el("button", cls, label); x.type = "button"; x.onclick = fn; acts.append(x); return x; };
+  if (u.ban) b("Odblokuj", "small", async () => { if (await adminCall("/admin/unban", { nick: u.nick }, `${u.nick} odblokowany`)) openAdmin(); });
+  else b("🚫 Zablokuj", "ghost danger", () => showBanForm(li, u));
+  b("Wyloguj", "ghost", async () => {
+    if (!confirm(`Wylogować ${u.nick} ze wszystkich urządzeń?`)) return;
+    if (await adminCall("/admin/kick", { nick: u.nick }, `${u.nick} wylogowany`)) openAdmin();
+  });
+  b("🔑 Nowe hasło", "ghost", () => showPasswordForm(li, u));
+  li.append(acts);
+  return li;
+}
+
+function inlineForm(li, ...children) {
+  li.parentElement.querySelectorAll(".inline-form").forEach(f => f.remove());
+  const f = el("form", "inline-form");
+  f.append(...children);
+  li.after(f);
+  return f;
+}
+
+function showBanForm(li, u) {
+  const dur = document.createElement("select");
+  for (const [h, label] of [[1, "na 1 godzinę"], [24, "na 1 dzień"], [168, "na 7 dni"], [720, "na 30 dni"], [0, "na zawsze"]]) dur.append(new Option(label, h));
+  dur.value = "24";
+  const reason = document.createElement("input");
+  reason.placeholder = "Powód (zobaczy go przy logowaniu)"; reason.maxLength = 200;
+  const ok = el("button", "small danger-btn", "Zablokuj"); 
+  const cancel = el("button", "ghost", "Anuluj"); cancel.type = "button";
+  const f = inlineForm(li, el("span", "lbl", `Zablokuj ${u.nick}:`), dur, reason, ok, cancel);
+  cancel.onclick = () => f.remove();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (await adminCall("/admin/ban", { nick: u.nick, hours: Number(dur.value), reason: reason.value }, `${u.nick} zablokowany`)) openAdmin();
+  };
+  reason.focus();
+}
+
+function showPasswordForm(li, u) {
+  const pw = document.createElement("input");
+  pw.placeholder = "Nowe hasło (min. 6 znaków)"; pw.maxLength = 200; pw.autocomplete = "off";
+  const ok = el("button", "small", "Ustaw hasło");
+  const cancel = el("button", "ghost", "Anuluj"); cancel.type = "button";
+  const f = inlineForm(li, el("span", "lbl", `Nowe hasło dla ${u.nick}:`), pw, ok, cancel);
+  cancel.onclick = () => f.remove();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (pw.value.length < 6) return toast("Hasło musi mieć co najmniej 6 znaków");
+    if (await adminCall("/admin/password", { nick: u.nick, password: pw.value })) {
+      f.replaceChildren(el("span", "lbl ok", `✅ Hasło ustawione. Przekaż je ${u.nick} — wszystkie urządzenia tej osoby zostały wylogowane.`));
+    }
+  };
+  pw.focus();
+}
+
+function renderAdminRooms(body) {
+  const list = el("ul", "list admin-list");
+  list.replaceChildren(...adminData.rooms.map(r => {
+    const li = el("li", "admin-row");
+    const hash = el("span", "hash", "#"); hash.style.color = themeAccent(r.color);
+    const info = el("span", "info");
+    info.append(el("span", "name", r.name), el("span", "meta", `${r.code} · właściciel: ${r.owner} · ${r.members} os.`));
+    const del = el("button", "ghost danger", "Usuń pokój"); del.type = "button";
+    del.onclick = async () => {
+      if (!confirm(`Usunąć pokój „${r.name}” (${r.members} os.) razem z historią? Tego nie da się cofnąć.`)) return;
+      if (await adminCall("/admin/room/delete", { code: r.id }, "Pokój usunięty")) openAdmin();
+    };
+    const acts = el("span", "acts"); acts.append(del);
+    li.append(hash, info, acts);
+    return li;
+  }));
+  if (!adminData.rooms.length) list.append(el("li", "empty", "Nie ma jeszcze żadnych pokoi."));
+  body.append(list);
+}
+
+function renderAdminAnnounce(body) {
+  const t = document.createElement("textarea");
+  t.rows = 4; t.maxLength = 500; t.placeholder = "Np. „Dziś o 22:00 krótka przerwa techniczna”";
+  const send = el("button", "", "📢 Wyślij do wszystkich online");
+  send.type = "button";
+  const note = el("p", "hint", `Ogłoszenie zobaczą osoby, które są teraz online (${adminData.stats.online}).`);
+  send.onclick = async () => {
+    if (!t.value.trim()) return toast("Wpisz treść ogłoszenia");
+    const res = await adminCall("/admin/announce", { text: t.value });
+    if (res) { toast(`Wysłano do ${res.sent_to} os.`); t.value = ""; }
+  };
+  const row = el("div", "row-btns end"); row.append(send);
+  body.append(note, t, row);
+}
+
+function showAnnouncement(ev) {
+  document.querySelectorAll(".announce").forEach(a => a.remove());
+  const a = el("div", "announce");
+  const t = el("div", "t");
+  t.append(el("b", "", `📢 Ogłoszenie od ${ev.by}`), el("span", "", ev.text));
+  const x = el("button", "ghost", "✕"); x.type = "button"; x.title = "Zamknij"; x.onclick = () => a.remove();
+  a.append(t, x);
+  document.body.append(a);
+}
+
+$("adminBtn").onclick = openAdmin;
 
 /* ---------- start ---------- */
 (async () => {
