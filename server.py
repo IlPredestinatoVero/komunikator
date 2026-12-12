@@ -37,7 +37,7 @@ import urllib.request
 from collections import OrderedDict
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 try:
     import anthropic
@@ -62,6 +62,11 @@ MEDIA_CACHE = 40_000_000       # ile mediów trzymać w pamięci serwera (bajty)
 MEDIA_ID_RE = re.compile(r"^[a-f0-9]{16}$")
 MAX_BODY = 2_200_000           # maks. rozmiar żądania (zdjęcie / nagranie)
 MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
+MAX_GIF_UPLOAD = 2_000_000     # animowany GIF z telefonu nie jest kompresowany (ok. 1,5 MB)
+# GIF-y z wyszukiwarki KLIPY (następca Tenora; zgodne API v2). Darmowy klucz: partner.klipy.com
+KLIPY_KEY = os.environ.get("KLIPY_API_KEY", "").strip()
+KLIPY_URL = os.environ.get("KLIPY_API_URL", "https://api.klipy.com/v2").rstrip("/")
+GIF_HOSTS = (".klipy.com", "klipy.com")
 IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
 # telefony podają różne typy (np. iPhone: "audio/mp4; codecs=\"mp4a.40.2\"") — akceptujemy każdy audio/*
 AUDIO_RE = re.compile(r'^data:audio/[\w.+-]{1,40}(;\s?[\w.+-]{1,30}=[\w.,+\- "]{1,60}){0,3};base64,[A-Za-z0-9+/=]+$')
@@ -627,6 +632,8 @@ def preview_of(m):
         return "🪙 Rzut monetą: " + m["coin"]
     if m.get("game"):
         return "❌⭕ Kółko i krzyżyk"
+    if (m.get("gif") or (m.get("animated") and "image" in m)) and not m.get("text"):
+        return "🎞️ GIF"
     if m.get("text"):
         return " ".join(m["text"].split())[:90]
     if "image" in m or m.get("image_gone"):
@@ -1036,7 +1043,7 @@ def media_delete_room(rid):
 
 PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com",
               "web.push.apple.com", ".push.apple.com", ".notify.windows.com")
-PUSH_TEST_LOCAL = os.environ.get("MESSAGGIO_PUSH_TEST_LOCAL") == "1"     # tylko do testów
+PUSH_TEST_LOCAL = os.environ.get("MESSAGGIO_TEST_LOCAL") == "1" or os.environ.get("MESSAGGIO_PUSH_TEST_LOCAL") == "1"   # tylko do testów
 VAPID_SUB = os.environ.get("MESSAGGIO_VAPID_SUB", "https://messaggio-kk7n.onrender.com")
 MAX_PUSH_SUBS = 8
 VISIBLE_FOR = 45                # urządzenie z widocznym Messaggio zgłasza się co ~25 s
@@ -1221,6 +1228,92 @@ def push_worker():
                         print(f"Push do {nick}: odpowiedź {code}", file=sys.stderr)
             except Exception as e:      # jedno złe powiadomienie nie może zatrzymać pozostałych
                 print("Błąd powiadomienia push:", e, file=sys.stderr)
+
+
+# ---------------------------------------------------------------- GIF-y (KLIPY)
+
+gif_cache = {}          # (fraza, strona) -> (czas, wynik)
+gif_lock = threading.Lock()
+
+
+def valid_gif_url(url):
+    if not isinstance(url, str) or len(url) > 600:
+        return False
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    if PUSH_TEST_LOCAL and u.scheme == "http" and host == "127.0.0.1":
+        return True
+    return u.scheme == "https" and any(host == h or (h.startswith(".") and host.endswith(h)) for h in GIF_HOSTS)
+
+
+def _dims(d):
+    try:
+        return max(0, min(int(d[0] or 0), 4000)), max(0, min(int(d[1] or 0), 4000))
+    except (TypeError, ValueError, IndexError):
+        return 0, 0
+
+
+def gif_item(it):
+    """Jeden wynik z KLIPY (format Tenor v2 albo natywny) -> {url, w, h, preview, pw, ph}."""
+    if not isinstance(it, dict):
+        return None
+    mf = it.get("media_formats") if isinstance(it.get("media_formats"), dict) else {}
+    big = mf.get("gif") or mf.get("mediumgif") or {}
+    small = mf.get("tinygif") or mf.get("nanogif") or big
+    if not big and isinstance(it.get("file"), dict):          # natywny format KLIPY
+        f = it["file"]
+
+        def pick(*sizes):
+            for size in sizes:
+                v = f.get(size) if isinstance(f.get(size), dict) else {}
+                g = v.get("gif") or v.get("webp") or {}
+                if isinstance(g, dict) and g.get("url"):
+                    return {"url": g["url"], "dims": [g.get("width"), g.get("height")]}
+            return {}
+        big, small = pick("md", "hd", "sm"), pick("sm", "xs", "md")
+    url, preview = big.get("url"), small.get("url")
+    if not (valid_gif_url(url) and valid_gif_url(preview)):
+        if url:
+            print("GIF spoza dozwolonych adresów:", urlparse(str(url)).hostname, file=sys.stderr)
+        return None
+    w, h = _dims(big.get("dims") or [0, 0])
+    pw, ph = _dims(small.get("dims") or [w, h])
+    return {"id": str(it.get("id", ""))[:40], "title": str(it.get("content_description") or it.get("title") or "")[:100],
+            "url": url, "w": w, "h": h, "preview": preview, "pw": pw or w, "ph": ph or h}
+
+
+def gif_search(q, pos):
+    key = (q.lower(), pos)
+    now = time.time()
+    with gif_lock:
+        hit = gif_cache.get(key)
+        if hit and hit[0] > now - 600:
+            return hit[1]
+    params = {"key": KLIPY_KEY, "client_key": "messaggio", "limit": "24", "locale": "pl_PL", "country": "PL",
+              "contentfilter": "medium", "media_filter": "gif,tinygif,mediumgif,nanogif"}
+    if q:
+        params["q"] = q
+    if pos:
+        params["pos"] = pos
+    req = urllib.request.Request(f"{KLIPY_URL}/{'search' if q else 'featured'}?{urlencode(params)}",
+                                 headers={"User-Agent": "Messaggio/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        data = json.loads(r.read())
+    items = data.get("results")
+    if items is None and isinstance(data.get("data"), dict):     # natywny format KLIPY
+        items = data["data"].get("data")
+        nxt = str(int(data["data"].get("current_page") or 1) + 1) if data["data"].get("has_next") else ""
+    else:
+        nxt = str(data.get("next") or "")
+    result = {"results": [g for g in map(gif_item, items or []) if g], "next": nxt[:100]}
+    with gif_lock:
+        if len(gif_cache) > 300:
+            gif_cache.clear()
+        gif_cache[key] = (now, result)
+    return result
 
 
 def post_message(room, event, image_data=None):
@@ -1412,6 +1505,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
                 self.handle_avatar(qs)
+            elif url.path == "/gifs":
+                self.handle_gifs(qs)
             elif url.path == "/push/key":
                 keys = vapid_keys()
                 if keys:
@@ -1737,8 +1832,16 @@ class Handler(BaseHTTPRequestHandler):
         to = clean(data.get("to"), 30) or None
         image = data.get("image") or None
         if image is not None:
-            if not isinstance(image, str) or len(image) > MAX_IMAGE or not IMAGE_RE.match(image):
-                return self.send_json(400, {"error": "nieprawidłowe zdjęcie"})
+            limit = MAX_GIF_UPLOAD if isinstance(image, str) and image.startswith("data:image/gif") else MAX_IMAGE
+            if not isinstance(image, str) or len(image) > limit or not IMAGE_RE.match(image):
+                return self.send_json(400, {"error": "nieprawidłowe zdjęcie (GIF najwyżej ok. 1,5 MB)"})
+        gif = None
+        if data.get("gif") is not None:
+            g = data["gif"] if isinstance(data["gif"], dict) else {}
+            if not valid_gif_url(g.get("url")):
+                return self.send_json(400, {"error": "nieprawidłowy GIF"})
+            w, h = _dims([g.get("w"), g.get("h")])
+            gif = {"url": g["url"], "w": w, "h": h}
         audio = data.get("audio") or None
         duration = 0
         if audio is not None:
@@ -1754,8 +1857,8 @@ class Handler(BaseHTTPRequestHandler):
             special, err = build_special(kind, data, nick)
             if err:
                 return self.send_json(400, {"error": err})
-            text, image, audio = "", None, None
-        if not (text or image or audio or special):
+            text, image, audio, gif = "", None, None, None
+        if not (text or image or audio or special or gif):
             return self.send_json(400, {"error": "pusta wiadomość"})
         if room["dm"] or (to and to.lower() == nick.lower()):
             to = None
@@ -1784,8 +1887,12 @@ class Handler(BaseHTTPRequestHandler):
             event["to"] = to
         if reply:
             event["reply"] = reply
+        if gif:
+            event["gif"] = gif
         if image:
             event["image"] = media_save(rid, event["id"], image)
+            if image.startswith("data:image/gif"):
+                event["animated"] = True
         if audio:
             event["audio"] = media_save(rid, event["id"], audio)
             event["duration"] = round(duration, 1)
@@ -1796,6 +1903,23 @@ class Handler(BaseHTTPRequestHandler):
             event["mentions"] = mentions
         post_message(room, event, image_data=image)
         self.send_json(200, {"ok": True})
+
+    def handle_gifs(self, qs):
+        nick = self.need_login()
+        if not nick:
+            return
+        if not KLIPY_KEY:
+            return self.send_json(503, {"error": "nokey"})
+        if too_many("gifs:" + nick.lower(), 120, 600):
+            return self.send_json(429, {"error": "za dużo wyszukiwań — odczekaj chwilę"})
+        record("gifs:" + nick.lower())
+        q = " ".join(str(qs.get("q", [""])[0]).split())[:60]
+        pos = str(qs.get("pos", [""])[0])[:100]
+        try:
+            self.send_json(200, gif_search(q, pos))
+        except (urllib.error.URLError, OSError, ValueError, AttributeError, TypeError) as e:
+            print("KLIPY:", e, file=sys.stderr)
+            self.send_json(502, {"error": "wyszukiwarka GIF-ów chwilowo nie działa"})
 
     # --- powiadomienia push
 
@@ -2011,7 +2135,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"users": users, "rooms": rooms_out,
                              "stats": {"users": len(users), "online": online, "rooms": len(rooms_out),
                                        "banned": sum(1 for u in users if u["ban"])},
-                             "push": push_status()})
+                             "push": push_status(),
+                             "gifs": "działa" if KLIPY_KEY else "wyłączone — dodaj w Renderze zmienną KLIPY_API_KEY"})
 
     def admin_target(self, data):
         admin = self.need_admin()
@@ -2248,7 +2373,7 @@ class Handler(BaseHTTPRequestHandler):
             n, m = find_message(room["id"], mid)
             if m is None or m.get("nick") != nick or m.get("deleted"):
                 error = (404, "nie możesz edytować tej wiadomości")
-            elif any(k in m for k in ("poll", "dice", "coin", "game")):
+            elif any(k in m for k in ("poll", "dice", "coin", "game", "gif")):
                 error = (400, "tej wiadomości nie można edytować")
             elif not text and not ("image" in m or m.get("image_gone") or "audio" in m or m.get("audio_gone")):
                 error = (400, "wiadomość nie może być pusta")

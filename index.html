@@ -414,6 +414,23 @@
                 display: none; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 30px rgba(124,58,237,.2);
                 z-index: 5; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
   #emojiPanel.open { display: flex; animation: pop .2s ease-out; }
+  #gifPanel { position: absolute; bottom: 78px; left: 24px; width: 400px; height: 440px; max-height: calc(100% - 100px);
+              background: var(--pop); border: 1px solid var(--line-2); border-radius: 18px; padding: 10px;
+              display: none; flex-direction: column; gap: 8px; box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 30px rgba(124,58,237,.2);
+              z-index: 5; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  #gifPanel.open { display: flex; animation: pop .2s ease-out; }
+  #gifPanel input { width: 100%; }
+  #gifGrid { flex: 1; min-height: 0; overflow-y: auto; display: flex; gap: 6px; align-items: flex-start; padding-right: 2px; }
+  #gifGrid .gcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  #gifGrid button { display: block; width: 100%; padding: 0; margin: 0; border-radius: 10px; overflow: hidden; background: var(--surface-2);
+                    box-shadow: none; }
+  #gifGrid img { display: block; width: 100%; height: auto; }
+  #gifGrid .gif-msg { flex: 1; color: var(--muted); font-size: 13px; padding: 12px 4px; text-align: center; }
+  .gif-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+  .bub.gifbub { padding: 4px; }
+  .bub.gifbub img { display: block; width: min(260px, 62vw); height: auto; border-radius: 14px; background: var(--surface-2); }
+  .bub.gifbub .gif-tag { position: absolute; left: 10px; top: 10px; font-size: 10px; font-weight: 800; letter-spacing: .5px;
+                         background: rgba(0,0,0,.55); color: #fff; padding: 1px 6px; border-radius: 6px; pointer-events: none; }
   #emojiPanel button { background: none; box-shadow: none; padding: 0; color: var(--text); }
   #emojiPanel button:hover { background: var(--surface-2); filter: none; }
   .emoji-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 0 0 6px; border-bottom: 1px solid var(--line); flex: none; scrollbar-width: none; }
@@ -452,6 +469,7 @@
     #sendBtn { padding: 0 16px; }
     button.icon { width: 38px; }
     #emojiPanel { left: 8px; right: 8px; width: auto; height: 340px; bottom: 70px; }
+    #gifPanel { left: 8px; right: 8px; width: auto; height: 400px; bottom: 70px; }
     #typing { padding: 0 14px; }
     #composeBar { margin: 0 10px 2px; }
     .actions { top: -38px; }
@@ -775,6 +793,7 @@
     <div id="mentionBox" hidden role="listbox" aria-label="Oznacz osobę"></div>
     <div id="plusMenu" hidden role="menu">
       <button type="button" data-act="photo">📷 <span>Zdjęcie</span></button>
+      <button type="button" data-act="gif">🎞️ <span>GIF</span></button>
       <button type="button" data-act="poll">📊 <span>Ankieta</span></button>
       <button type="button" data-act="dice">🎲 <span>Rzut kostką</span></button>
       <button type="button" data-act="coin">🪙 <span>Rzut monetą</span></button>
@@ -783,6 +802,12 @@
     <div id="typing" aria-live="polite"></div>
     <div id="composeBar" hidden></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
+    <div id="gifPanel" role="dialog" aria-label="GIF-y">
+      <input id="gifSearch" type="search" placeholder="Szukaj GIF-ów…" autocomplete="off" enterkeyhint="search" aria-label="Szukaj GIF-ów">
+      <div id="gifGrid"></div>
+      <div class="gif-foot"><span>GIF-y: KLIPY</span><button type="button" class="ghost small" id="gifUpload">📁 GIF z telefonu</button></div>
+      <input type="file" id="gifFile" accept="image/gif" hidden>
+    </div>
     <form class="send" id="send">
       <button type="button" class="icon" id="emojiBtn" title="Emotki" aria-label="Emotki">😊</button>
       <button type="button" class="icon" id="plusBtn" title="Zdjęcie, ankieta, gry" aria-label="Więcej: zdjęcie, ankieta, gry">➕</button>
@@ -1163,6 +1188,7 @@ function previewOfMsg(m) {
   if (m.dice) return "🎲 Rzut kostką: " + m.dice;
   if (m.coin) return "🪙 Rzut monetą: " + m.coin;
   if (m.game) return "❌⭕ Kółko i krzyżyk";
+  if ((m.gif || (m.image && m.animated)) && !m.text) return "🎞️ GIF";
   if (!m.text && (m.audio || m.audio_gone)) return "🎤 Wiadomość głosowa";
   if (m.text) return m.text.replace(/\s+/g, " ").slice(0, 90);
   if (m.image || m.image_gone) return "📷 Zdjęcie";
@@ -1417,6 +1443,7 @@ function clearLog(note) {
 
 async function openChat(target) {
   if (recorder) stopRecording(true);
+  closeGifs();
   current = target;
   saved.last = target.id; remember();
   show("app");
@@ -1522,6 +1549,18 @@ function makeBubble(m, mine) {
   if (m.dice) { renderDice(bubble, m); return bubble; }
   if (m.coin) { renderCoin(bubble, m); return bubble; }
   if (m.game) { renderGame(bubble, m); return bubble; }
+  if (m.gif) {
+    bubble.classList.add("gifbub");
+    const img = document.createElement("img");
+    img.loading = "lazy"; img.decoding = "async"; img.alt = "GIF od " + m.nick;
+    if (m.gif.w && m.gif.h) img.style.aspectRatio = m.gif.w + " / " + m.gif.h;
+    img.onerror = () => img.replaceWith(el("span", "gone", "🎞️ GIF nie jest już dostępny"));
+    img.onload = () => { const log = $("log"); if (log.scrollHeight - log.scrollTop - log.clientHeight < 400) log.scrollTop = log.scrollHeight; };
+    img.src = m.gif.url;
+    bubble.append(img, el("span", "gif-tag", "GIF"));
+    if (m.text) { const t = el("span", "txt"); appendWithMentions(t, m.text); bubble.appendChild(t); }
+    return bubble;
+  }
   if (m.audio || m.audio_gone) {
     renderVoice(bubble, m);
     if (m.text) { const t = el("span", "txt"); appendWithMentions(t, m.text); bubble.appendChild(t); }
@@ -1592,7 +1631,7 @@ function makeActions(m, mine) {
     fitActions(bar.parentElement);
   });
   btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
-  const editable = !(m.poll || m.dice || m.coin || m.game);
+  const editable = !(m.poll || m.dice || m.coin || m.game || m.gif);
   if (mine) {
     if (editable) btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
     btn("🗑", "Usuń", () => { closeItems(); removeMessage(m); });
@@ -1962,6 +2001,7 @@ const emojiUI = (() => {
 })();
 
 function openEmoji(m) {
+  closeGifs();
   emojiMode = m;
   emojiUI.setMode(!!(m && m.react));
   $("emojiPanel").classList.add("open");   // najpierw pokaż — pozycje kategorii liczą się tylko na widocznym panelu
@@ -2024,7 +2064,13 @@ async function sendPhoto(file) {
   if (!file || !file.type.startsWith("image/")) return addSystem("To nie jest zdjęcie.");
   $("uploading").style.display = "block";
   try {
-    const image = await compress(file);
+    let image;
+    if (file.type === "image/gif" && file.size <= 1_450_000) {
+      image = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+    } else {
+      if (file.type === "image/gif") toast("GIF jest za duży (max 1,5 MB) — wysyłam jako zwykłe zdjęcie.");
+      image = await compress(file);
+    }
     const text = $("text").value.trim();
     if (await post({ image, text })) $("text").value = "";
   } catch {
@@ -2303,7 +2349,7 @@ function renderAdmin() {
   if (adminTab === "users") renderAdminUsers(body);
   else if (adminTab === "rooms") renderAdminRooms(body);
   else renderAdminAnnounce(body);
-  const pushInfo = el("p", "hint", "🔔 Powiadomienia push: " + (d.push || "?"));
+  const pushInfo = el("p", "hint", "🔔 Powiadomienia push: " + (d.push || "?") + " · 🎞️ GIF-y: " + (d.gifs || "?"));
   openSheet("__admin", [head, stats, pushInfo, tabs, body]);
   $("sheet").classList.add("wide");
 }
@@ -2452,9 +2498,82 @@ $("plusMenu").addEventListener("click", async e => {
   closePlus();
   const act = b.dataset.act;
   if (act === "photo") $("file").click();
+  else if (act === "gif") openGifs();
   else if (act === "poll") openPollForm();
   else post({ kind: act });
 });
+
+/* ---------- GIF-y (wyszukiwarka KLIPY przez serwer) ---------- */
+let gifNext = "", gifQuery = null, gifLoading = false, gifTimer = null, gifSeq = 0;
+function openGifs() {
+  if (typeof closeEmoji === "function") closeEmoji();
+  $("gifPanel").classList.add("open");
+  if (gifQuery === null) loadGifs("", false);
+  if (hoverDevice) setTimeout(() => $("gifSearch").focus(), 50);
+}
+function closeGifs() { $("gifPanel").classList.remove("open"); }
+function gifMsg(text, withUpload) {
+  const box = el("div", "gif-msg", text);
+  if (withUpload) {
+    const b = el("button", "small", "📁 Wyślij GIF z telefonu");
+    b.type = "button"; b.style.marginTop = "10px"; b.onclick = () => $("gifFile").click();
+    box.append(el("br"), b);
+  }
+  return box;
+}
+async function loadGifs(q, more) {
+  if (gifLoading && more) return;
+  const seq = ++gifSeq;
+  gifLoading = true;
+  if (!more) { gifQuery = q; gifNext = ""; $("gifGrid").replaceChildren(gifMsg("Ładowanie…")); $("gifGrid").scrollTop = 0; }
+  try {
+    const r = await fetch("/gifs?" + new URLSearchParams({ q, pos: more ? gifNext : "" }));
+    if (seq !== gifSeq) return;
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      $("gifGrid").replaceChildren(d.error === "nokey"
+        ? gifMsg("Wyszukiwarka GIF-ów nie jest jeszcze włączona — administrator musi dodać klucz KLIPY.", true)
+        : gifMsg(d.error || "Nie udało się wczytać GIF-ów.", true));
+      return;
+    }
+    let cols = $("gifGrid").querySelectorAll(".gcol");
+    if (!more || cols.length !== 2) {
+      cols = [el("div", "gcol"), el("div", "gcol")];
+      cols.forEach(c => c.dataset.h = "0");
+      $("gifGrid").replaceChildren(...cols);
+    }
+    for (const g of d.results || []) {
+      const b = el("button"); b.type = "button"; b.title = g.title || "GIF";
+      const img = document.createElement("img");
+      img.loading = "lazy"; img.alt = g.title || "GIF"; img.src = g.preview;
+      if (g.pw && g.ph) img.style.aspectRatio = g.pw + " / " + g.ph;
+      b.append(img);
+      b.onclick = () => { closeGifs(); post({ gif: { url: g.url, w: g.w, h: g.h } }); };
+      // dwie kolumny „cegiełkowo”: kolejny GIF trafia do niższej kolumny
+      const col = +cols[0].dataset.h <= +cols[1].dataset.h ? cols[0] : cols[1];
+      col.dataset.h = String(+col.dataset.h + (g.pw && g.ph ? g.ph / g.pw : 1));
+      col.append(b);
+    }
+    gifNext = d.next || "";
+    if (!$("gifGrid").querySelector("button")) $("gifGrid").replaceChildren(gifMsg(q ? "Nic nie znaleziono 🤷" : "Brak GIF-ów"));
+  } catch {
+    if (seq === gifSeq) $("gifGrid").replaceChildren(gifMsg("Brak połączenia.", true));
+  } finally {
+    if (seq === gifSeq) gifLoading = false;
+  }
+}
+$("gifSearch").addEventListener("input", () => {
+  clearTimeout(gifTimer);
+  gifTimer = setTimeout(() => loadGifs($("gifSearch").value.trim(), false), 400);
+});
+$("gifGrid").addEventListener("scroll", () => {
+  const g = $("gifGrid");
+  if (gifNext && !gifLoading && g.scrollTop + g.clientHeight > g.scrollHeight - 300) loadGifs(gifQuery || "", true);
+});
+$("gifUpload").onclick = () => $("gifFile").click();
+$("gifFile").onchange = () => { const f = $("gifFile").files[0]; $("gifFile").value = ""; if (f) { closeGifs(); sendPhoto(f); } };
+document.addEventListener("click", e => { if (!e.target.closest("#gifPanel, #plusMenu, #plusBtn")) closeGifs(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeGifs(); });
 
 function openPollForm() {
   const form = el("form", "poll-form");
