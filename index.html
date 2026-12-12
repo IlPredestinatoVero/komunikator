@@ -1057,6 +1057,7 @@ function authError(text, fields = []) {
 ["nick", "password"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("invalid")));
 
 async function logout() {
+  await disablePush();
   closeStream();
   mode = "login";
   try { await api("/logout"); } catch {}
@@ -1073,6 +1074,12 @@ async function afterLogin(nick) {
   if (!me) return;
   opens = 0;
   connect();
+  ensurePush();
+  const openParam = new URLSearchParams(location.search).get("open");   // kliknięte powiadomienie
+  if (openParam) {
+    history.replaceState(null, "", location.pathname);
+    if (rooms.some(r => r.id === openParam) || friends.some(f => f.dm === openParam)) return openById(openParam);
+  }
   if (inviteCode) {
     const code = inviteCode; inviteCode = "";
     return joinRoom(code);
@@ -2186,7 +2193,8 @@ function renderMyProfile(p) {
   notif.append(el("h4", "", "Powiadomienia"),
     segmented("Dźwięk nowej wiadomości", [[true, "Włączony"], [false, "Wyłączony"]], ui.sound !== false, v => { setUI("sound", v); if (v) blip(false); }),
     sysRow,
-    el("p", "hint", "Licznik nieprzeczytanych widać w tytule karty. Powiadomienia systemowe działają, gdy Messaggio jest otwarte — także w tle."));
+    el("p", "hint", pushActive ? "Powiadomienia przychodzą także wtedy, gdy Messaggio jest zamknięte. 🔔"
+                               : "Licznik nieprzeczytanych widać w tytule karty. Włącz powiadomienia systemowe, a będą przychodzić nawet przy zamkniętym Messaggio."));
 
   const out = el("div", "row-btns");
   const logoutB = el("button", "ghost", "Wyloguj się");
@@ -2295,7 +2303,8 @@ function renderAdmin() {
   if (adminTab === "users") renderAdminUsers(body);
   else if (adminTab === "rooms") renderAdminRooms(body);
   else renderAdminAnnounce(body);
-  openSheet("__admin", [head, stats, tabs, body]);
+  const pushInfo = el("p", "hint", "🔔 Powiadomienia push: " + (d.push || "?"));
+  openSheet("__admin", [head, stats, pushInfo, tabs, body]);
   $("sheet").classList.add("wide");
 }
 
@@ -2866,6 +2875,7 @@ function openById(id) {
   if (r) openChat(roomTarget(r)); else if (f) openChat(friendTarget(f));
 }
 async function notifySystem(ev) {
+  if (pushActive) return;      // powiadomienie wyśle serwer (push) — bez dubli
   if (!ui.notify || !("Notification" in window) || Notification.permission !== "granted") return;
   const place = rooms.find(r => r.id === ev.room);
   const title = place ? `${ev.nick} · ${place.name}` : ev.nick;
@@ -2889,8 +2899,66 @@ function onIncoming(ev) {
   if (document.hidden) notifySystem(ev);
 }
 
+/* ---------- powiadomienia push (także przy zamkniętym Messaggio) ---------- */
+let pushActive = false;
+const tabId = Math.random().toString(36).slice(2, 10);
+function deviceId() {
+  if (!saved.device) { saved.device = Math.random().toString(36).slice(2, 14); remember(); }
+  return saved.device;
+}
+function b64uBytes(s) {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4));
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+async function ensurePush() {
+  pushActive = false;
+  if (!me || !ui.notify || !("PushManager" in window) || !navigator.serviceWorker ||
+      !("Notification" in window) || Notification.permission !== "granted") return false;
+  try {
+    const kr = await fetch("/push/key");
+    if (!kr.ok) return false;
+    const { key } = await kr.json();
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && saved.pushKey && saved.pushKey !== key) { await sub.unsubscribe().catch(() => {}); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(key) });
+    const r = await fetch("/push/subscribe", { method: "POST", headers: { "Content-Type": "application/json" },
+                                               body: JSON.stringify({ sub: sub.toJSON(), device: deviceId() }) });
+    if (!r.ok) return false;
+    saved.pushKey = key; remember();
+    pushActive = true;
+    reportVisible();
+    return true;
+  } catch { return false; }
+}
+async function disablePush() {
+  pushActive = false;
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    const sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
+    if (sub) {
+      await fetch("/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+      await sub.unsubscribe().catch(() => {});
+    }
+  } catch {}
+}
+// serwer nie wysyła push na urządzenie, na którym Messaggio jest właśnie widoczne
+function reportVisible(force) {
+  if (!pushActive || !me) return;
+  const visible = force === undefined ? !document.hidden : force;
+  const body = JSON.stringify({ device: deviceId(), tab: tabId, visible });
+  try {
+    if (navigator.sendBeacon && navigator.sendBeacon("/push/visible", new Blob([body], { type: "application/json" }))) return;
+  } catch {}
+  fetch("/push/visible", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => reportVisible());
+addEventListener("pagehide", () => reportVisible(false));
+setInterval(() => { if (!document.hidden) reportVisible(); }, 25000);
+
 async function setNotify(on) {
-  if (!on) return setUI("notify", false);
+  if (!on) { await disablePush(); return setUI("notify", false); }
   if (!("Notification" in window)) { toast("Ta przeglądarka nie obsługuje powiadomień."); return false; }
   let perm = Notification.permission;
   if (perm === "default") perm = await Notification.requestPermission();
@@ -2900,6 +2968,7 @@ async function setNotify(on) {
     return false;
   }
   setUI("notify", true);
+  ensurePush();
   return true;
 }
 

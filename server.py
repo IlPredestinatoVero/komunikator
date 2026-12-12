@@ -43,6 +43,14 @@ try:
     import anthropic
 except ImportError:          # bez biblioteki czat działa, tylko bez opisów zdjęć
     anthropic = None
+try:   # powiadomienia push (Web Push) — szyfrowanie i podpis VAPID
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+except ImportError:
+    ec = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HISTORY_LIMIT = 200            # wiadomości na pokój (w pamięci i w bazie)
@@ -81,6 +89,7 @@ STATIC = {   # pliki aplikacji na telefon (PWA): adres -> (plik, typ, pamięć p
     "/icon-512.png": ("icons/icon-512.png", "image/png", "public, max-age=86400"),
     "/icon-maskable-512.png": ("icons/icon-maskable-512.png", "image/png", "public, max-age=86400"),
     "/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png", "public, max-age=86400"),
+    "/badge-72.png": ("icons/badge-72.png", "image/png", "public, max-age=86400"),
     "/messaggio.apk": ("download/messaggio.apk", "application/vnd.android.package-archive", "no-cache"),
 }
 # Aplikacja na Androida (android/): Chrome otwiera ją na pełnym ekranie tylko wtedy, gdy
@@ -413,6 +422,10 @@ def log_out_everywhere(nick, event):
         for n, q in clients.values():
             if n == nick:
                 q.put(None)
+    try:
+        store.delete("push:" + nick.lower())     # zbanowany / wylogowany nie dostaje powiadomień
+    except StoreError:
+        pass
 
 
 def end_session(token):
@@ -1015,6 +1028,201 @@ def media_delete_room(rid):
     media_delete(mids)
 
 
+# ---------------------------------------------------------------- powiadomienia push
+# Telefon/przeglądarka zapisuje subskrypcję (adres usługi push + klucze). Gdy przychodzi
+# wiadomość, a dane urządzenie nie ma otwartego, widocznego Messaggio, serwer wysyła
+# zaszyfrowane powiadomienie (RFC 8291) podpisane kluczem VAPID (RFC 8292). Klucz VAPID
+# serwer tworzy sam i trzyma w bazie ("vapid:key").
+
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com",
+              "web.push.apple.com", ".push.apple.com", ".notify.windows.com")
+PUSH_TEST_LOCAL = os.environ.get("MESSAGGIO_PUSH_TEST_LOCAL") == "1"     # tylko do testów
+VAPID_SUB = os.environ.get("MESSAGGIO_VAPID_SUB", "https://messaggio-kk7n.onrender.com")
+MAX_PUSH_SUBS = 8
+VISIBLE_FOR = 45                # urządzenie z widocznym Messaggio zgłasza się co ~25 s
+push_lock = threading.Lock()
+push_queue = queue.Queue()
+visible_tabs = {}               # nick (małe litery) -> {(urządzenie, karta): czas zgłoszenia}
+vapid = None                    # (klucz prywatny, klucz publiczny base64url)
+vapid_jwt = {}                  # adres usługi -> (ważny do, nagłówek)
+
+
+def b64u(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def b64u_decode(text):
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def vapid_keys():
+    """(klucz prywatny, publiczny) albo None, gdy brak biblioteki cryptography."""
+    global vapid
+    if ec is None:
+        return None
+    with push_lock:
+        if vapid:
+            return vapid
+        pem = store.get("vapid:key")
+        if pem:
+            key = serialization.load_pem_private_key(pem.encode(), None)
+        else:
+            key = ec.generate_private_key(ec.SECP256R1())
+            pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                    serialization.NoEncryption()).decode()
+            if not store.set("vapid:key", pem, only_new=True):
+                key = serialization.load_pem_private_key(store.get("vapid:key").encode(), None)
+        pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        vapid = (key, b64u(pub))
+        return vapid
+
+
+def push_status():
+    if ec is None:
+        return "wyłączone — brak biblioteki cryptography (sprawdź Build Command: pip install -r requirements.txt)"
+    try:
+        vapid_keys()
+        return "działa"
+    except (StoreError, ValueError) as e:
+        return f"błąd: {e}"
+
+
+def push_encrypt(payload, p256dh, auth):
+    """Szyfrowanie treści powiadomienia dla przeglądarki (aes128gcm, RFC 8291)."""
+    ua_public = b64u_decode(p256dh)
+    auth_secret = b64u_decode(auth)
+    server_key = ec.generate_private_key(ec.SECP256R1())
+    server_public = server_key.public_key().public_bytes(serialization.Encoding.X962,
+                                                         serialization.PublicFormat.UncompressedPoint)
+    shared = server_key.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_public))
+    ikm = HKDF(algorithm=hashes.SHA256(), length=32, salt=auth_secret,
+               info=b"WebPush: info\x00" + ua_public + server_public).derive(shared)
+    salt = os.urandom(16)
+    cek = HKDF(algorithm=hashes.SHA256(), length=16, salt=salt, info=b"Content-Encoding: aes128gcm\x00").derive(ikm)
+    nonce = HKDF(algorithm=hashes.SHA256(), length=12, salt=salt, info=b"Content-Encoding: nonce\x00").derive(ikm)
+    body = AESGCM(cek).encrypt(nonce, payload + b"\x02", None)
+    return salt + (4096).to_bytes(4, "big") + bytes([len(server_public)]) + server_public + body
+
+
+def vapid_header(endpoint):
+    key, pub = vapid_keys()
+    u = urlparse(endpoint)
+    aud = f"{u.scheme}://{u.netloc}"
+    now = time.time()
+    hit = vapid_jwt.get(aud)
+    if hit and hit[0] > now + 600:
+        return hit[1]
+    exp = int(now) + 12 * 3600
+    head = b64u(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode())
+    claims = b64u(json.dumps({"aud": aud, "exp": exp, "sub": VAPID_SUB}, separators=(",", ":")).encode())
+    r, s_ = decode_dss_signature(key.sign(f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256())))
+    value = f"vapid t={head}.{claims}.{b64u(r.to_bytes(32, 'big') + s_.to_bytes(32, 'big'))}, k={pub}"
+    vapid_jwt[aud] = (exp, value)
+    return value
+
+
+def valid_push_endpoint(url):
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    if PUSH_TEST_LOCAL and u.scheme == "http" and host == "127.0.0.1":
+        return True
+    return u.scheme == "https" and len(url) <= 800 and any(
+        host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
+
+
+def push_subs(nick):
+    return jget("push:" + nick.lower(), [])
+
+
+def push_save_sub(nick, sub):
+    """Zapisuje subskrypcję; to samo urządzenie nie może dostawać powiadomień kogoś innego."""
+    ep_key = "pushep:" + hashlib.sha256(sub["endpoint"].encode()).hexdigest()[:32]
+    with push_lock:
+        prev = store.get(ep_key)
+        if prev and prev.lower() != nick.lower():
+            others = [x for x in push_subs(prev) if x["endpoint"] != sub["endpoint"]]
+            jset("push:" + prev.lower(), others)
+        subs = [x for x in push_subs(nick) if x["endpoint"] != sub["endpoint"]] + [sub]
+        jset("push:" + nick.lower(), subs[-MAX_PUSH_SUBS:])
+        store.set(ep_key, nick)
+
+
+def push_remove_sub(nick, endpoint):
+    with push_lock:
+        subs = push_subs(nick)
+        left = [x for x in subs if x["endpoint"] != endpoint]
+        if len(left) != len(subs):
+            jset("push:" + nick.lower(), left)
+
+
+def device_visible(nick, device):
+    now = time.time()
+    with push_lock:
+        tabs = visible_tabs.get(nick.lower(), {})
+        return any(d == device and t > now - VISIBLE_FOR for (d, _), t in tabs.items())
+
+
+def send_push(sub, payload, topic):
+    body = push_encrypt(json.dumps(payload, ensure_ascii=False).encode(), sub["p256dh"], sub["auth"])
+    req = urllib.request.Request(sub["endpoint"], data=body, method="POST", headers={
+        "Authorization": vapid_header(sub["endpoint"]), "Content-Encoding": "aes128gcm",
+        "Content-Type": "application/octet-stream", "TTL": "86400", "Urgency": "high", "Topic": topic})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except (urllib.error.URLError, OSError):
+        return 0
+
+
+def queue_push(room, event):
+    if ec is None:
+        return
+    targets = [m for m in room["members"] if m != event["nick"] and visible_to(event, m)]
+    if targets:
+        push_queue.put((room, event, targets))
+
+
+def push_payload(room, event, nick):
+    body = preview_of(event) or "Nowa wiadomość"
+    if room["dm"]:
+        title = event["nick"]
+    elif event.get("to"):
+        title = f"🔒 {event['nick']} · {room.get('name', '')}"
+    else:
+        title = room.get("name", "Messaggio")
+        body = f"{event['nick']}: {body}"
+    if nick in (event.get("mentions") or []):
+        body = "🔔 " + body
+    return {"title": title[:80], "body": body[:180], "room": room["id"]}
+
+
+def push_worker():
+    while True:
+        room, event, targets = push_queue.get()
+        topic = hashlib.sha256(room["id"].encode()).hexdigest()[:32]
+        for nick in targets:
+            try:
+                subs = push_subs(nick)
+                if not subs:
+                    continue
+                payload = push_payload(room, event, nick)
+                for sub in subs:
+                    if device_visible(nick, sub.get("device")):
+                        continue
+                    code = send_push(sub, payload, topic)
+                    if code in (404, 410):          # subskrypcja wygasła albo ją wyłączono
+                        push_remove_sub(nick, sub["endpoint"])
+                    elif code and code >= 400:
+                        print(f"Push do {nick}: odpowiedź {code}", file=sys.stderr)
+            except Exception as e:      # jedno złe powiadomienie nie może zatrzymać pozostałych
+                print("Błąd powiadomienia push:", e, file=sys.stderr)
+
+
 def post_message(room, event, image_data=None):
     rid = room["id"]
     ensure_history([rid])
@@ -1029,6 +1237,7 @@ def post_message(room, event, image_data=None):
             msgs[n] = without_image(msgs[n])
     send_to({m for m in room["members"] if visible_to(event, m)}, event)
     mark_dirty(rid)
+    queue_push(room, event)
     if any(dropped):
         threading.Thread(target=media_delete, args=(dropped,), daemon=True).start()
     if image_data and ai_client is not None:
@@ -1203,6 +1412,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
                 self.handle_avatar(qs)
+            elif url.path == "/push/key":
+                keys = vapid_keys()
+                if keys:
+                    self.send_json(200, {"key": keys[1]})
+                else:
+                    self.send_json(503, {"error": "powiadomienia push są wyłączone na serwerze"})
             elif url.path == "/.well-known/assetlinks.json":
                 self.send_assetlinks()
             elif url.path.startswith("/media/"):
@@ -1234,6 +1449,8 @@ class Handler(BaseHTTPRequestHandler):
             "/admin/ban": self.handle_admin_ban, "/admin/unban": self.handle_admin_unban,
             "/admin/kick": self.handle_admin_kick, "/admin/password": self.handle_admin_password,
             "/admin/room/delete": self.handle_admin_room_delete, "/admin/announce": self.handle_admin_announce,
+            "/push/subscribe": self.handle_push_subscribe, "/push/unsubscribe": self.handle_push_unsubscribe,
+            "/push/visible": self.handle_push_visible,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -1580,6 +1797,55 @@ class Handler(BaseHTTPRequestHandler):
         post_message(room, event, image_data=image)
         self.send_json(200, {"ok": True})
 
+    # --- powiadomienia push
+
+    def handle_push_subscribe(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        if not vapid_keys():
+            return self.send_json(503, {"error": "powiadomienia push są wyłączone na serwerze"})
+        sub = data.get("sub") if isinstance(data.get("sub"), dict) else {}
+        keys = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
+        endpoint, p256dh, auth = str(sub.get("endpoint") or ""), str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
+        device = str(data.get("device") or "")[:40]
+        try:
+            ok = (valid_push_endpoint(endpoint) and re.match(r"^[\w-]{1,40}$", device)
+                  and len(b64u_decode(p256dh)) == 65 and b64u_decode(p256dh)[0] == 4 and len(b64u_decode(auth)) == 16)
+        except (ValueError, binascii.Error):
+            ok = False
+        if not ok:
+            return self.send_json(400, {"error": "nieprawidłowa subskrypcja"})
+        if too_many("pushsub:" + nick.lower(), 30, 3600):
+            return self.send_json(429, {"error": "za dużo prób — spróbuj później"})
+        record("pushsub:" + nick.lower())
+        push_save_sub(nick, {"endpoint": endpoint, "p256dh": p256dh, "auth": auth, "device": device, "ts": int(time.time())})
+        self.send_json(200, {"ok": True})
+
+    def handle_push_unsubscribe(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        push_remove_sub(nick, str(data.get("endpoint") or ""))
+        self.send_json(200, {"ok": True})
+
+    def handle_push_visible(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        device, tab = str(data.get("device") or "")[:40], str(data.get("tab") or "")[:20]
+        with push_lock:
+            tabs = visible_tabs.setdefault(nick.lower(), {})
+            now = time.time()
+            for k in [k for k, t in tabs.items() if t < now - VISIBLE_FOR]:
+                del tabs[k]
+            if data.get("visible"):
+                if len(tabs) < 50:
+                    tabs[(device, tab)] = now
+            else:
+                tabs.pop((device, tab), None)
+        self.send_json(200, {"ok": True})
+
     def handle_media(self, path):
         """GET /media/<pokój>/<id> — zdjęcie albo nagranie (z obsługą Range dla Safari)."""
         nick = self.need_login()
@@ -1744,7 +2010,8 @@ class Handler(BaseHTTPRequestHandler):
             online = len({n for n, _ in clients.values()})
         self.send_json(200, {"users": users, "rooms": rooms_out,
                              "stats": {"users": len(users), "online": online, "rooms": len(rooms_out),
-                                       "banned": sum(1 for u in users if u["ban"])}})
+                                       "banned": sum(1 for u in users if u["ban"])},
+                             "push": push_status()})
 
     def admin_target(self, data):
         admin = self.need_admin()
@@ -2112,6 +2379,9 @@ if __name__ == "__main__":
     store = make_store()
     ai_client, ai_status = make_ai_client()
     threading.Thread(target=history_writer, daemon=True).start()
+
+    for _ in range(2):
+        threading.Thread(target=push_worker, daemon=True).start()
 
     def on_term(*_):
         flush_history()       # zapisz historię przed wyłączeniem (np. przy wdrożeniu)

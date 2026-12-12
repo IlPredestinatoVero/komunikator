@@ -1,1 +1,2 @@
 anthropic>=2.20,<3
+cryptography>=42
