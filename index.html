@@ -717,8 +717,9 @@
   <div class="side">
   <div class="card glass" id="installCard" hidden>
     <img src="/icon-192.png" alt="">
-    <div class="t"><b>Messaggio na ekranie głównym</b><p id="installHint">Otwieraj Messaggio jak zwykłą aplikację — jednym dotknięciem.</p></div>
+    <div class="t"><b id="installTitle">Messaggio na ekranie głównym</b><p id="installHint">Otwieraj Messaggio jak zwykłą aplikację — jednym dotknięciem.</p></div>
     <button type="button" class="small" id="installBtn">📲 Zainstaluj</button>
+    <button type="button" class="small" id="apkBtn" hidden>📥 Pobierz</button>
     <button type="button" class="ghost" id="installClose" title="Nie teraz" aria-label="Nie teraz">✕</button>
   </div>
   <form class="card glass" id="joinForm">
@@ -2192,7 +2193,7 @@ function renderMyProfile(p) {
   logoutB.type = "button"; logoutB.onclick = () => { closeModal(); logout(); };
   out.append(logoutB);
 
-  openSheet(me, [sheetHead(p), photoBtns, look, notif, bioSec, pwSec, out]);
+  openSheet(me, [sheetHead(p), photoBtns, look, notif, appSection(), bioSec, pwSec, out].filter(Boolean));
 }
 
 /* ---------- aplikacja na telefon ---------- */
@@ -2200,13 +2201,39 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 let installPrompt = null;
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(navigator.userAgent);
+// w aplikacji na Androida (TWA) strona dostaje referrer android-app://…
+const inApp = standalone || (() => {
+  try {
+    if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("inApp", "1");
+    return sessionStorage.getItem("inApp") === "1";
+  } catch { return false; }
+})();
+const IOS_HINT = "Na iPhonie: w Safari stuknij „Udostępnij” (kwadrat ze strzałką), potem „Do ekranu początkowego”.";
+const APK_HINT = "Po pobraniu otwórz plik i zezwól na instalację. Telefon może ostrzec, że aplikacja nie jest ze Sklepu Play — wybierz „Zainstaluj mimo to”.";
+function downloadApk() { location.href = "/messaggio.apk"; toast("Pobieranie… potem otwórz plik Messaggio.apk"); }
 function renderInstall() {
-  const dismissed = saved.installDismissed;
-  const canPrompt = !!installPrompt, iosHint = isIOS && !standalone;
-  $("installCard").hidden = standalone || dismissed || !(canPrompt || iosHint);
+  const apk = isAndroid && !inApp;
+  const dismissed = apk ? saved.apkDismissed : saved.installDismissed;
+  const canPrompt = !!installPrompt && !apk, iosHint = isIOS && !inApp;
+  $("installCard").hidden = inApp || dismissed || !(apk || canPrompt || iosHint);
   $("installBtn").hidden = !canPrompt;
-  if (iosHint && !canPrompt)
-    $("installHint").textContent = "Na iPhonie: w Safari stuknij „Udostępnij” (kwadrat ze strzałką), potem „Do ekranu początkowego”.";
+  $("apkBtn").hidden = !apk;
+  if (apk) {
+    $("installTitle").textContent = "Messaggio na Androida";
+    $("installHint").textContent = "Aplikacja z ikoną, na pełnym ekranie, z powiadomieniami (0,5 MB).";
+  } else if (iosHint && !canPrompt) $("installHint").textContent = IOS_HINT;
+}
+function appSection() {
+  if (inApp || !(isAndroid || isIOS)) return null;
+  const sec = el("div", "section");
+  sec.append(el("h4", "", "📱 Aplikacja na telefon"));
+  if (isAndroid) {
+    const b = el("button", "small", "📥 Pobierz aplikację na Androida");
+    b.type = "button"; b.onclick = downloadApk;
+    sec.append(b, el("p", "hint", APK_HINT));
+  } else sec.append(el("p", "hint", IOS_HINT));
+  return sec;
 }
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; renderInstall(); });
 window.addEventListener("appinstalled", () => { installPrompt = null; renderInstall(); toast("Messaggio zainstalowane 🎉"); });
@@ -2216,7 +2243,8 @@ $("installBtn").onclick = async () => {
   await installPrompt.userChoice.catch(() => {});
   installPrompt = null; renderInstall();
 };
-$("installClose").onclick = () => { saved.installDismissed = true; remember(); renderInstall(); };
+$("installClose").onclick = () => { if (isAndroid && !inApp) saved.apkDismissed = true; else saved.installDismissed = true; remember(); renderInstall(); };
+$("apkBtn").onclick = downloadApk;
 renderInstall();
 
 /* ---------- panel admina ---------- */

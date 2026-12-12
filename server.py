@@ -81,7 +81,14 @@ STATIC = {   # pliki aplikacji na telefon (PWA): adres -> (plik, typ, pamięć p
     "/icon-512.png": ("icons/icon-512.png", "image/png", "public, max-age=86400"),
     "/icon-maskable-512.png": ("icons/icon-maskable-512.png", "image/png", "public, max-age=86400"),
     "/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png", "public, max-age=86400"),
+    "/messaggio.apk": ("download/messaggio.apk", "application/vnd.android.package-archive", "no-cache"),
 }
+# Aplikacja na Androida (android/): Chrome otwiera ją na pełnym ekranie tylko wtedy, gdy
+# /.well-known/assetlinks.json potwierdza klucz, którym podpisano APK. Drugi klucz
+# (np. ze Sklepu Play) można dopisać w zmiennej MESSAGGIO_APK_SHA256 (po przecinku).
+ANDROID_PACKAGE = "app.messaggio.android"
+ANDROID_SHA256 = ["FD:43:9A:C6:8D:73:B1:5F:32:A7:72:43:BB:8A:DA:DB:7C:F7:41:D1:51:A6:7E:9D:65:0C:5E:A3:59:49:3B:0E"]
+ANDROID_SHA256 += [f.strip().upper() for f in os.environ.get("MESSAGGIO_APK_SHA256", "").split(",") if f.strip()]
 DESCRIBE_MODEL = "claude-opus-5-5"
 DESCRIBE_PROMPT = (
     "Opisz to zdjęcie jednym krótkim zdaniem po polsku (najwyżej około 15 słów), "
@@ -1124,6 +1131,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
+        if name.endswith(".apk"):
+            self.send_header("Content-Disposition", 'attachment; filename="Messaggio.apk"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_assetlinks(self):
+        body = json.dumps([{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {"namespace": "android_app", "package_name": ANDROID_PACKAGE,
+                       "sha256_cert_fingerprints": ANDROID_SHA256},
+        }]).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=3600")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1181,6 +1203,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
                 self.handle_avatar(qs)
+            elif url.path == "/.well-known/assetlinks.json":
+                self.send_assetlinks()
             elif url.path.startswith("/media/"):
                 self.handle_media(url.path)
             elif url.path in STATIC:
