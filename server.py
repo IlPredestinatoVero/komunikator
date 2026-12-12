@@ -57,6 +57,7 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # bez 0/O, 1/I/L — łatwie
 MAX_ROOMS_PER_USER = 30
 MAX_FRIENDS = 200
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🔥")
+ROOM_COLORS = ("violet", "pink", "red", "orange", "yellow", "green", "cyan", "blue")
 DESCRIBE_MODEL = "claude-opus-5-5"
 DESCRIBE_PROMPT = (
     "Opisz to zdjęcie jednym krótkim zdaniem po polsku (najwyżej około 15 słów), "
@@ -409,8 +410,8 @@ def ensure_dm(a, b):
 
 
 def public_room(room):
-    return {"id": room["id"], "code": room.get("code"), "name": room["name"],
-            "owner": room["owner"], "members": len(room["members"]), "dm": room["dm"]}
+    return {"id": room["id"], "code": room.get("code"), "name": room["name"], "owner": room["owner"],
+            "members": len(room["members"]), "dm": room["dm"], "color": room.get("color", "violet")}
 
 
 def can_access(room, nick):
@@ -812,7 +813,7 @@ class Handler(BaseHTTPRequestHandler):
             "/friends/request": self.handle_friend_request, "/friends/accept": self.handle_friend_accept,
             "/friends/decline": self.handle_friend_decline, "/friends/remove": self.handle_friend_remove,
             "/react": self.handle_react, "/edit": self.handle_edit, "/delete": self.handle_delete,
-            "/typing": self.handle_typing,
+            "/typing": self.handle_typing, "/rooms/color": self.handle_room_color,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -948,6 +949,24 @@ class Handler(BaseHTTPRequestHandler):
                 {"type": "room_update", "room": public_room(room), "members": member_list(room), "left": nick})
         send_to({nick}, {"type": "room_removed", "id": rid, "name": room["name"], "by": nick, "deleted": False})
         self.send_json(200, {"ok": True})
+
+    def handle_room_color(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        rid = norm_id(data.get("code"))
+        color = data.get("color")
+        if color not in ROOM_COLORS:
+            return self.send_json(400, {"error": "nieznany kolor"})
+        with data_lock:
+            room = get_room(rid)
+            if not room or room["dm"] or room["owner"] != nick:
+                return self.send_json(403, {"error": "kolor może zmienić tylko właściciel pokoju"})
+            room = dict(room, color=color)
+            save_room(room)
+        send_to(set(room["members"]), {"type": "room_update", "room": public_room(room),
+                                       "members": member_list(room), "recolored": nick})
+        self.send_json(200, {"ok": True, "room": public_room(room)})
 
     def handle_history(self, qs):
         nick = self.need_login()

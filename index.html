@@ -126,7 +126,8 @@
   #friendForm { margin-top: 14px; }
 
   /* czat */
-  .app { display: none; flex: 1; min-width: 0; }
+  .app { display: none; flex: 1; min-width: 0; --ra: #7c3aed; --rb: #db2777; --rc: #f0abfc; }
+  main { background: radial-gradient(700px 360px at 100% 0%, color-mix(in srgb, var(--ra) 22%, transparent), transparent 70%); transition: background .4s; }
   aside { width: 260px; border-right: 1px solid var(--line); background: rgba(255,255,255,.03); padding: 22px 16px;
           overflow-y: auto; flex: none; display: flex; flex-direction: column;
           backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
@@ -137,7 +138,8 @@
              transition: background .15s; }
   aside li span.n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   aside li:hover { background: var(--surface-2); }
-  aside li.current { background: linear-gradient(90deg, rgba(124,58,237,.28), rgba(236,72,153,.08)); box-shadow: inset 2px 0 0 var(--violet); color: #fff; }
+  aside li.current { background: linear-gradient(90deg, color-mix(in srgb, var(--ra) 32%, transparent), color-mix(in srgb, var(--rb) 8%, transparent));
+                     box-shadow: inset 2px 0 0 var(--rc); color: #fff; }
   aside li.me, aside li.plain { cursor: default; }
   aside li.me:hover, aside li.plain:hover { background: none; }
   aside li .dm-hint { font-size: 12px; color: var(--dim); opacity: 0; transition: opacity .15s; }
@@ -152,16 +154,25 @@
   #toLobby { position: relative; padding: 7px 11px; font-size: 15px; }
   #toLobby .badge { position: absolute; top: -8px; right: -9px; min-width: 18px; height: 18px; font-size: 10px; padding: 0 5px; }
   .code-chip { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .16em; font-size: 13px; font-weight: 700;
-               color: var(--pink); padding: 5px 10px; border: 1px solid rgba(240,171,252,.55); border-radius: 9px; cursor: pointer;
-               box-shadow: 0 0 14px rgba(240,171,252,.2), inset 0 0 10px rgba(240,171,252,.12); white-space: nowrap; }
-  .code-chip:hover { background: rgba(240,171,252,.08); }
+               color: var(--rc); padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--rc) 60%, transparent); border-radius: 9px; cursor: pointer;
+               box-shadow: 0 0 14px color-mix(in srgb, var(--rc) 22%, transparent), inset 0 0 10px color-mix(in srgb, var(--rc) 14%, transparent); white-space: nowrap; }
+  .code-chip:hover { background: color-mix(in srgb, var(--rc) 10%, transparent); }
+  #colorBtn { padding: 6px 9px; font-size: 15px; position: relative; }
+  #colorPicker { position: absolute; top: 64px; right: 24px; z-index: 8; padding: 12px; display: grid; grid-template-columns: repeat(4, 34px);
+                 gap: 10px; background: rgba(19,19,31,.96); border: 1px solid var(--line-2); border-radius: 16px;
+                 box-shadow: 0 16px 40px rgba(0,0,0,.5); animation: pop .2s ease-out; }
+  #colorPicker .title { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  #colorPicker button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+  #colorPicker button.sel { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.25), 0 0 16px currentColor; }
   .stack { display: flex; padding-left: 8px; }
   .stack .av { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg); }
   .stack .more { background: var(--surface-2); color: var(--muted); }
   #status { font-size: 12px; color: var(--dim); white-space: nowrap; }
   #status.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--online);
                          box-shadow: 0 0 8px var(--online); margin-right: 6px; vertical-align: 1px; }
-  #copyLink { padding: 8px 14px; font-size: 13px; }
+  #copyLink { padding: 8px 14px; font-size: 13px; background: linear-gradient(135deg, var(--ra), var(--rb));
+              box-shadow: 0 0 18px color-mix(in srgb, var(--rb) 40%, transparent); }
+  .app input:focus, .app select:focus { border-color: var(--rc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ra) 35%, transparent); }
   #log { flex: 1; overflow-y: auto; padding: 14px 28px 10px; display: flex; flex-direction: column; gap: 4px; }
   .day { align-self: center; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line);
          padding: 4px 14px; border-radius: 999px; margin: 14px 0 8px; }
@@ -175,8 +186,8 @@
   .msg .who time { margin-left: 6px; color: var(--dim); font-weight: 400; }
   .bub { padding: 9px 14px; border-radius: 18px 18px 18px 6px; background: rgba(255,255,255,.06); border: 1px solid var(--line);
          white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
-  .msg.mine .bub { background: var(--grad-mine); border-color: transparent; border-radius: 18px 18px 6px 18px; color: #fff;
-                   box-shadow: 0 6px 22px rgba(124,58,237,.35); }
+  .msg.mine .bub { background: linear-gradient(135deg, var(--ra), var(--rb)); border-color: transparent; border-radius: 18px 18px 6px 18px; color: #fff;
+                   box-shadow: 0 6px 22px color-mix(in srgb, var(--ra) 40%, transparent); }
   .bub.pm { background: rgba(240,171,252,.08) !important; border: 1px dashed rgba(240,171,252,.55) !important; color: var(--text) !important;
             box-shadow: none !important; }
   .bub .pm-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--pink); margin-bottom: 3px; text-transform: uppercase; }
@@ -240,7 +251,8 @@
                 border-radius: 12px; display: grid; place-items: center; }
   button.icon:hover { background: var(--surface-2); }
   #text { flex: 1 1 200px; min-width: 0; height: 46px; border-radius: 14px; background: rgba(255,255,255,.05); }
-  #sendBtn { height: 46px; padding: 0 22px; border-radius: 14px; }
+  #sendBtn { height: 46px; padding: 0 22px; border-radius: 14px; background: linear-gradient(135deg, var(--ra), var(--rb));
+             box-shadow: 0 0 20px color-mix(in srgb, var(--rb) 45%, transparent); }
   #to { max-width: 180px; height: 46px; border-radius: 14px; }
   #to.private { border-color: rgba(240,171,252,.7); color: var(--pink); font-weight: 600; box-shadow: 0 0 12px rgba(240,171,252,.2); }
   #emojiPanel { position: absolute; bottom: 78px; left: 24px; background: rgba(19,19,31,.92); border: 1px solid var(--line-2);
@@ -365,9 +377,11 @@
       </span>
       <span class="stack" id="stack"></span>
       <span id="status">łączenie…</span>
+      <button type="button" class="ghost" id="colorBtn" title="Kolor pokoju" aria-label="Kolor pokoju" hidden>🎨</button>
       <button type="button" id="copyLink" title="Skopiuj link do pokoju">🔗 Zaproś</button>
     </header>
     <div id="log"></div>
+    <div id="colorPicker" hidden></div>
     <div id="typing" aria-live="polite"></div>
     <div id="composeBar" hidden></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
@@ -401,6 +415,51 @@ let lastGroup = null, lastDay = null;
 const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
                "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
                "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
+
+/* ---------- kolory pokoi ---------- */
+const ROOM_THEMES = {
+  violet: ["#7c3aed", "#db2777", "#f0abfc", "Fiolet"],
+  pink:   ["#db2777", "#f472b6", "#f9a8d4", "Róż"],
+  red:    ["#dc2626", "#f97316", "#fca5a5", "Czerwień"],
+  orange: ["#ea580c", "#f59e0b", "#fdba74", "Pomarańcz"],
+  yellow: ["#b45309", "#eab308", "#fde047", "Złoto"],
+  green:  ["#059669", "#65a30d", "#6ee7b7", "Zieleń"],
+  cyan:   ["#0e7490", "#06b6d4", "#67e8f9", "Turkus"],
+  blue:   ["#2563eb", "#7c3aed", "#93c5fd", "Błękit"],
+};
+function applyTheme(color) {
+  const [a, b, c] = ROOM_THEMES[color] || ROOM_THEMES.violet;
+  const app = $("app");
+  app.style.setProperty("--ra", a); app.style.setProperty("--rb", b); app.style.setProperty("--rc", c);
+}
+function themeAccent(color) { return (ROOM_THEMES[color] || ROOM_THEMES.violet)[2]; }
+
+function renderColorPicker() {
+  const room = current && !current.dm && rooms.find(r => r.id === current.id);
+  const own = room && room.owner === me;
+  $("colorBtn").hidden = !own;
+  if (!own) $("colorPicker").hidden = true;
+}
+$("colorBtn").onclick = e => {
+  e.stopPropagation();
+  const picker = $("colorPicker");
+  if (!picker.hidden) { picker.hidden = true; return; }
+  const room = rooms.find(r => r.id === current.id);
+  picker.replaceChildren(el("div", "title", "Kolor pokoju"), ...Object.entries(ROOM_THEMES).map(([key, [a, b, c, name]]) => {
+    const btn = el("button", key === (room.color || "violet") ? "sel" : "");
+    btn.type = "button"; btn.title = name; btn.setAttribute("aria-label", name);
+    btn.style.background = `linear-gradient(135deg, ${a}, ${b})`; btn.style.color = c;
+    btn.onclick = async ev => {
+      ev.stopPropagation();
+      picker.hidden = true;
+      const r = await api("/rooms/color", { code: room.id, color: key });
+      if (!r.ok && r.status !== 401) toast(r.data.error || "Nie udało się zmienić koloru");
+    };
+    return btn;
+  }));
+  picker.hidden = false;
+};
+document.addEventListener("click", e => { if (!e.target.closest("#colorPicker, #colorBtn")) $("colorPicker").hidden = true; });
 
 /* ---------- awatary ---------- */
 const AV_COLORS = ["#f9a8d4", "#6ee7b7", "#93c5fd", "#c4b5fd", "#fcd34d", "#fdba74", "#67e8f9", "#bef264", "#fda4af", "#a5b4fc"];
@@ -598,7 +657,8 @@ function renderLobby() {
   const roomItems = rooms.map(r => {
     const li = el("li");
     const n = unread(r.id, r);
-    li.append(el("span", "hash", "#"), el("span", "name", r.name));
+    const hash = el("span", "hash", "#"); hash.style.color = themeAccent(r.color);
+    li.append(hash, el("span", "name", r.name));
     if (n) li.append(badge(n));
     li.append(el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : "")));
     const btn = el("button", "ghost danger", r.owner === me ? "Usuń" : "Opuść");
@@ -646,7 +706,8 @@ function renderSide() {
   $("sideRooms").replaceChildren(...rooms.map(r => {
     const li = el("li", current && current.id === r.id ? "current" : "");
     const n = unread(r.id, r);
-    li.append(el("span", "hash", "#"), el("span", "n", r.name));
+    const hash = el("span", "hash", "#"); hash.style.color = themeAccent(r.color);
+    li.append(hash, el("span", "n", r.name));
     if (n) li.append(badge(n));
     li.title = "Kod: " + r.code;
     li.onclick = () => { if (!current || current.id !== r.id) openChat(roomTarget(r)); };
@@ -807,6 +868,8 @@ async function openChat(target) {
   $("copyLink").hidden = target.dm;
   $("to").hidden = target.dm;
   $("codeChip").textContent = target.code || "";
+  applyTheme(target.dm ? "violet" : (rooms.find(r => r.id === target.id) || {}).color);
+  renderColorPicker();
   document.title = target.name + " — Messaggio";
   clearLog("ładowanie…");
   shown = new Set(); msgIndex = new Map(); typingUsers.clear(); renderTyping();
@@ -1150,6 +1213,8 @@ function handleEvent(ev) {
     if (i >= 0) rooms[i] = { ...rooms[i], ...ev.room };
     if (current && current.id === ev.room.id) {
       members = ev.members; renderMembers();
+      applyTheme(ev.room.color); renderColorPicker();
+      if (ev.recolored) addSystem(`${ev.recolored === me ? "Zmieniłeś(-aś)" : ev.recolored + " zmienił(a)"} kolor pokoju na: ${(ROOM_THEMES[ev.room.color] || [])[3] || ev.room.color} 🎨`);
       if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju 👋`);
       if (ev.left) addSystem(`${ev.left} opuścił(a) pokój`);
     }
