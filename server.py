@@ -62,6 +62,14 @@ ROOM_COLORS = ("violet", "pink", "red", "orange", "yellow", "green", "cyan", "bl
 AVATAR_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
 MAX_AVATAR = 200_000
 MAX_BIO = 160
+STATIC = {   # pliki aplikacji na telefon (PWA): adres -> (plik, typ, pamięć podręczna)
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json", "public, max-age=3600"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8", "no-cache"),
+    "/icon-192.png": ("icons/icon-192.png", "image/png", "public, max-age=86400"),
+    "/icon-512.png": ("icons/icon-512.png", "image/png", "public, max-age=86400"),
+    "/icon-maskable-512.png": ("icons/icon-maskable-512.png", "image/png", "public, max-age=86400"),
+    "/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png", "public, max-age=86400"),
+}
 DESCRIBE_MODEL = "claude-opus-5-5"
 DESCRIBE_PROMPT = (
     "Opisz to zdjęcie jednym krótkim zdaniem po polsku (najwyżej około 15 słów), "
@@ -776,6 +784,19 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return data
 
+    def send_static(self, name, ctype, cache):
+        try:
+            with open(os.path.join(HERE, name), "rb") as f:
+                body = f.read()
+        except OSError:
+            return self.send_json(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(body)
+
     def need_login(self):
         nick = self.current_nick()
         if not nick:
@@ -812,6 +833,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
                 self.handle_avatar(qs)
+            elif url.path in STATIC:
+                self.send_static(*STATIC[url.path])
             elif url.path == "/events":
                 self.stream()
             else:
