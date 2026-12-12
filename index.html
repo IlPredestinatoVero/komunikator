@@ -447,6 +447,24 @@
   #viewer { position: fixed; inset: 0; background: rgba(5,5,12,.9); display: none; align-items: center; justify-content: center;
             z-index: 10; cursor: zoom-out; backdrop-filter: blur(6px); }
   #viewer.open { display: flex; }
+  #viewer.once img { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+  #viewer .once-note { position: absolute; top: 18px; left: 0; right: 0; text-align: center; color: #fff; font-size: 13px; opacity: .85; display: none; }
+  #viewer.once .once-note { display: block; }
+  .ttl { display: inline-block; margin-left: 8px; font-size: 11px; opacity: .75; white-space: nowrap; vertical-align: middle; }
+  .bub.once { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+  .bub.once .once-open { align-self: flex-start; }
+  .bub.once .once-info { font-size: 12px; opacity: .8; }
+  #timerPill { align-self: flex-start; margin: 0 24px 4px; font-size: 12px; padding: 4px 6px 4px 12px; border-radius: 999px;
+               background: color-mix(in srgb, var(--ra, #a78bfa) 22%, transparent); border: 1px solid var(--line-2); display: flex; align-items: center; gap: 6px; }
+  #timerPill[hidden] { display: none; }
+  #timerPill button { padding: 2px 8px; font-size: 12px; background: none; box-shadow: none; color: var(--text); }
+  #timerMenu { position: absolute; bottom: 78px; left: 70px; z-index: 6; padding: 6px; display: flex; flex-direction: column; min-width: 220px;
+               background: var(--pop); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  #timerMenu[hidden] { display: none !important; }
+  #timerMenu .tm-head { font-size: 12px; color: var(--muted); padding: 6px 12px 4px; }
+  #timerMenu button { background: none; box-shadow: none; color: var(--text); padding: 9px 12px; text-align: left; border-radius: 10px; font-weight: 500; }
+  #timerMenu button:hover { background: var(--surface-2); filter: none; }
+  #timerMenu button.sel { background: var(--surface-2); font-weight: 700; }
   #viewer img { max-width: 95vw; max-height: 95vh; border-radius: 12px; box-shadow: 0 0 60px rgba(124,58,237,.35); }
   #uploading { font-size: 13px; color: var(--muted); display: none; width: 100%; }
   .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--pop); color: var(--text);
@@ -470,6 +488,8 @@
     button.icon { width: 38px; }
     #emojiPanel { left: 8px; right: 8px; width: auto; height: 340px; bottom: 70px; }
     #gifPanel { left: 8px; right: 8px; width: auto; height: 400px; bottom: 70px; }
+    #timerMenu { left: 54px; bottom: 70px; }
+    #timerPill { margin: 0 12px 4px; }
     #typing { padding: 0 14px; }
     #composeBar { margin: 0 10px 2px; }
     .actions { top: -38px; }
@@ -794,6 +814,8 @@
     <div id="plusMenu" hidden role="menu">
       <button type="button" data-act="photo">📷 <span>Zdjęcie</span></button>
       <button type="button" data-act="gif">🎞️ <span>GIF</span></button>
+      <button type="button" data-act="once">💣 <span>Zdjęcie jednorazowe</span></button>
+      <button type="button" data-act="timer">⏱ <span>Znikające wiadomości</span></button>
       <button type="button" data-act="poll">📊 <span>Ankieta</span></button>
       <button type="button" data-act="dice">🎲 <span>Rzut kostką</span></button>
       <button type="button" data-act="coin">🪙 <span>Rzut monetą</span></button>
@@ -808,6 +830,9 @@
       <div class="gif-foot"><span>GIF-y: KLIPY</span><button type="button" class="ghost small" id="gifUpload">📁 GIF z telefonu</button></div>
       <input type="file" id="gifFile" accept="image/gif" hidden>
     </div>
+    <div id="timerMenu" hidden role="menu"></div>
+    <div id="timerPill" hidden></div>
+    <input type="file" id="onceFile" accept="image/*" hidden>
     <form class="send" id="send">
       <button type="button" class="icon" id="emojiBtn" title="Emotki" aria-label="Emotki">😊</button>
       <button type="button" class="icon" id="plusBtn" title="Zdjęcie, ankieta, gry" aria-label="Więcej: zdjęcie, ankieta, gry">➕</button>
@@ -826,7 +851,7 @@
   </main>
 </div>
 
-<div id="viewer"><img alt="Powiększone zdjęcie"></div>
+<div id="viewer"><div class="once-note">💣 Zdjęcie jednorazowe — zniknie po zamknięciu</div><img alt="Powiększone zdjęcie"></div>
 <div id="modal" class="modal" hidden role="dialog" aria-modal="true"><div class="sheet glass" id="sheet"></div></div>
 
 <script>
@@ -1188,6 +1213,7 @@ function previewOfMsg(m) {
   if (m.dice) return "🎲 Rzut kostką: " + m.dice;
   if (m.coin) return "🪙 Rzut monetą: " + m.coin;
   if (m.game) return "❌⭕ Kółko i krzyżyk";
+  if (m.once) return "💣 Zdjęcie jednorazowe";
   if ((m.gif || (m.image && m.animated)) && !m.text) return "🎞️ GIF";
   if (!m.text && (m.audio || m.audio_gone)) return "🎤 Wiadomość głosowa";
   if (m.text) return m.text.replace(/\s+/g, " ").slice(0, 90);
@@ -1443,7 +1469,7 @@ function clearLog(note) {
 
 async function openChat(target) {
   if (recorder) stopRecording(true);
-  closeGifs();
+  closeGifs(); closeTimerMenu();
   current = target;
   saved.last = target.id; remember();
   show("app");
@@ -1455,6 +1481,7 @@ async function openChat(target) {
   setRoomStyle(rooms.find(r => r.id === target.id) || {});
   renderColorPicker();
   setTitle(target.name + " — Messaggio");
+  renderTimerPill();
   clearLog("ładowanie…");
   shown = new Set(); msgIndex = new Map(); typingUsers.clear(); renderTyping();
   if (compose) cancelCompose();
@@ -1477,6 +1504,7 @@ async function openChat(target) {
   }
   if (current !== target) return;
   loading = false;
+  if (data.now) clockSkew = data.now - Date.now() / 1000;
   members = data.members;
   setRoomStyle(data.room);
   members.forEach(m => avatarVer[m.nick] = m.av);
@@ -1549,6 +1577,7 @@ function makeBubble(m, mine) {
   if (m.dice) { renderDice(bubble, m); return bubble; }
   if (m.coin) { renderCoin(bubble, m); return bubble; }
   if (m.game) { renderGame(bubble, m); return bubble; }
+  if (m.once) { renderOnce(bubble, m, mine); return bubble; }
   if (m.gif) {
     bubble.classList.add("gifbub");
     const img = document.createElement("img");
@@ -1631,7 +1660,7 @@ function makeActions(m, mine) {
     fitActions(bar.parentElement);
   });
   btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
-  const editable = !(m.poll || m.dice || m.coin || m.game || m.gif);
+  const editable = !(m.poll || m.dice || m.coin || m.game || m.gif || m.once);
   if (mine) {
     if (editable) btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
     btn("🗑", "Usuń", () => { closeItems(); removeMessage(m); });
@@ -1651,6 +1680,11 @@ function fillItem(item, m) {
   };
   item.oncontextmenu = e => { if (m.deleted) return; e.preventDefault(); openItem(item); };
   item.classList.toggle("mentioned", (m.mentions || []).includes(me) && !m.deleted);
+  if (m.expires) {
+    const t = el("span", "ttl", "⏱ " + fmtLeft(m.expires - serverNow()));
+    t.title = "Wiadomość zniknie automatycznie";
+    bubble.appendChild(t);
+  }
   item.replaceChildren(bubble, makeReacts(m), makeActions(m, mine));
 }
 
@@ -1692,6 +1726,7 @@ function jumpTo(id) {
 }
 
 function addMessage(m, live) {
+  if (m.expires && m.expires <= serverNow()) return;
   if (m.id) { if (shown.has(m.id)) return; shown.add(m.id); }
   const log = $("log");
   log.querySelectorAll(".empty-note").forEach(n => n.remove());
@@ -1881,6 +1916,10 @@ function handleEvent(ev) {
       if (loading) buffered.push({ __update: ev.message });
       else applyUpdate(ev.message);
     }
+  } else if (ev.type === "remove") {          // znikająca wiadomość wygasła
+    const entry = rooms.find(r => r.id === ev.room) || friends.find(f => f.dm === ev.room);
+    if (entry && entry.last_id === ev.id) { entry.last_ts = 0; refreshStateSoon(); }
+    if (current && current.id === ev.room) removeItem(ev.id);
   } else if (ev.type === "banned") {
     closeStream(); loginNotice(banMessage(ev.ban), true);
   } else if (ev.type === "kicked") {
@@ -1903,7 +1942,8 @@ async function post(payload) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ room: current.id, to: current.dm ? "" : $("to").value,
-                             ...(compose && compose.mode === "reply" ? { reply_to: compose.m.id } : {}), ...payload }),
+                             ...(compose && compose.mode === "reply" ? { reply_to: compose.m.id } : {}),
+                             ...(chatTimer() ? { ttl: chatTimer() } : {}), ...payload }),
     });
     if (r.status === 401) { showLogin(); return false; }
     if (!r.ok) {
@@ -2060,7 +2100,7 @@ async function compress(file) {
   throw new Error("too big");
 }
 
-async function sendPhoto(file) {
+async function sendPhoto(file, opts = {}) {
   if (!file || !file.type.startsWith("image/")) return addSystem("To nie jest zdjęcie.");
   $("uploading").style.display = "block";
   try {
@@ -2071,6 +2111,7 @@ async function sendPhoto(file) {
       if (file.type === "image/gif") toast("GIF jest za duży (max 1,5 MB) — wysyłam jako zwykłe zdjęcie.");
       image = await compress(file);
     }
+    if (opts.once) { if (await post({ image, once: true })) toast("💣 Wysłano zdjęcie jednorazowe"); return; }
     const text = $("text").value.trim();
     if (await post({ image, text })) $("text").value = "";
   } catch {
@@ -2095,7 +2136,11 @@ function openViewer(src) {
   $("viewer").querySelector("img").src = src;
   $("viewer").classList.add("open");
 }
-$("viewer").onclick = () => $("viewer").classList.remove("open");
+$("viewer").onclick = () => {
+  $("viewer").classList.remove("open");
+  if ($("viewer").classList.contains("once")) { $("viewer").classList.remove("once"); $("viewer").querySelector("img").removeAttribute("src"); }
+};
+$("viewer").addEventListener("contextmenu", e => { if ($("viewer").classList.contains("once")) e.preventDefault(); });
 
 /* ---------- profile ---------- */
 function closeModal() { $("modal").hidden = true; $("sheet").replaceChildren(); $("modal").dataset.nick = ""; }
@@ -2263,10 +2308,30 @@ const inApp = standalone || (() => {
     return sessionStorage.getItem("inApp") === "1";
   } catch { return false; }
 })();
+// Aplikacja na Androida (TWA). Gdy wyjdzie nowa wersja APK: podnieś APK_LATEST i dopisz ?apk=N
+// do launchUrl w android/app/build.gradle — starsze aplikacje pokażą wtedy „Nowa wersja”.
+const APK_LATEST = 1;
+const isTwa = (() => {
+  try {
+    if (document.referrer.startsWith("android-app://")) sessionStorage.setItem("twa", "1");
+    return sessionStorage.getItem("twa") === "1";
+  } catch { return false; }
+})();
+const apkVersion = (() => {
+  if (!isTwa) return 0;
+  const v = +(new URLSearchParams(location.search).get("apk") || 0);
+  try { if (v) sessionStorage.setItem("apkv", String(v)); return v || +(sessionStorage.getItem("apkv") || 1); } catch { return v || 1; }
+})();
 const IOS_HINT = "Na iPhonie: w Safari stuknij „Udostępnij” (kwadrat ze strzałką), potem „Do ekranu początkowego”.";
 const APK_HINT = "Po pobraniu otwórz plik i zezwól na instalację. Telefon może ostrzec, że aplikacja nie jest ze Sklepu Play — wybierz „Zainstaluj mimo to”.";
 function downloadApk() { location.href = "/messaggio.apk"; toast("Pobieranie… potem otwórz plik Messaggio.apk"); }
 function renderInstall() {
+  if (isTwa && apkVersion < APK_LATEST && saved.apkUpdateDismissed !== APK_LATEST) {
+    $("installCard").hidden = false; $("installBtn").hidden = true; $("apkBtn").hidden = false;
+    $("installTitle").textContent = "Nowa wersja aplikacji Messaggio";
+    $("installHint").textContent = "Pobierz i zainstaluj aktualizację — rozmowy i logowanie zostaną.";
+    return;
+  }
   const apk = isAndroid && !inApp;
   const dismissed = apk ? saved.apkDismissed : saved.installDismissed;
   const canPrompt = !!installPrompt && !apk, iosHint = isIOS && !inApp;
@@ -2297,7 +2362,11 @@ $("installBtn").onclick = async () => {
   await installPrompt.userChoice.catch(() => {});
   installPrompt = null; renderInstall();
 };
-$("installClose").onclick = () => { if (isAndroid && !inApp) saved.apkDismissed = true; else saved.installDismissed = true; remember(); renderInstall(); };
+$("installClose").onclick = () => {
+  if (isTwa && apkVersion < APK_LATEST) saved.apkUpdateDismissed = APK_LATEST;
+  else if (isAndroid && !inApp) saved.apkDismissed = true; else saved.installDismissed = true;
+  remember(); renderInstall();
+};
 $("apkBtn").onclick = downloadApk;
 renderInstall();
 
@@ -2499,6 +2568,8 @@ $("plusMenu").addEventListener("click", async e => {
   const act = b.dataset.act;
   if (act === "photo") $("file").click();
   else if (act === "gif") openGifs();
+  else if (act === "once") $("onceFile").click();
+  else if (act === "timer") openTimerMenu();
   else if (act === "poll") openPollForm();
   else post({ kind: act });
 });
@@ -2574,6 +2645,97 @@ $("gifUpload").onclick = () => $("gifFile").click();
 $("gifFile").onchange = () => { const f = $("gifFile").files[0]; $("gifFile").value = ""; if (f) { closeGifs(); sendPhoto(f); } };
 document.addEventListener("click", e => { if (!e.target.closest("#gifPanel, #plusMenu, #plusBtn")) closeGifs(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeGifs(); });
+
+/* ---------- znikające wiadomości ---------- */
+let clockSkew = 0, stateTimer = null;
+const serverNow = () => Date.now() / 1000 + clockSkew;
+const TIMERS = [[0, "Wyłączone"], [30, "30 sekund"], [300, "5 minut"], [3600, "1 godzina"], [86400, "1 dzień"], [604800, "7 dni"]];
+function fmtLeft(s) {
+  s = Math.max(0, Math.ceil(s));
+  if (s < 60) return s + " s";
+  if (s < 3600) return Math.ceil(s / 60) + " min";
+  if (s < 86400) return Math.ceil(s / 3600) + " h";
+  return Math.ceil(s / 86400) + " d";
+}
+function chatTimer() { return current && saved.timers ? saved.timers[current.id] || 0 : 0; }
+function setChatTimer(ttl) {
+  if (!current) return;
+  saved.timers = saved.timers || {};
+  if (ttl) saved.timers[current.id] = ttl; else delete saved.timers[current.id];
+  remember(); renderTimerPill();
+  toast(ttl ? `⏱ Nowe wiadomości znikną po: ${TIMERS.find(t => t[0] === ttl)[1]}` : "Znikające wiadomości wyłączone");
+}
+function renderTimerPill() {
+  const ttl = chatTimer(), pill = $("timerPill");
+  pill.hidden = !ttl;
+  if (!ttl) return;
+  const off = el("button", "", "✕"); off.type = "button"; off.title = "Wyłącz znikanie"; off.onclick = () => setChatTimer(0);
+  pill.replaceChildren(el("span", "", "⏱ Znikające: " + TIMERS.find(t => t[0] === ttl)[1]), off);
+}
+function openTimerMenu() {
+  const menu = $("timerMenu"), cur = chatTimer();
+  menu.replaceChildren(el("div", "tm-head", "Nowe wiadomości w tej rozmowie znikną po:"));
+  for (const [ttl, label] of TIMERS) {
+    const b = el("button", ttl === cur ? "sel" : "", (ttl === cur ? "✓ " : "") + label);
+    b.type = "button"; b.onclick = () => { closeTimerMenu(); setChatTimer(ttl); };
+    menu.append(b);
+  }
+  menu.hidden = false;
+}
+function closeTimerMenu() { $("timerMenu").hidden = true; }
+document.addEventListener("click", e => { if (!e.target.closest("#timerMenu, #plusMenu, #plusBtn")) closeTimerMenu(); });
+function refreshStateSoon() { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 1200); }
+function removeItem(id) {
+  const entry = msgIndex.get(id);
+  if (!entry) return;
+  msgIndex.delete(id);
+  const col = entry.item.parentElement;
+  entry.item.remove();
+  if (col && !col.querySelector(".item")) {
+    if (lastGroup && lastGroup.col === col) lastGroup = null;
+    const row = col.closest(".msg"); if (row) row.remove();
+  }
+}
+// co sekundę: odliczanie na dymkach i znikanie wiadomości, którym minął czas
+setInterval(() => {
+  const now = serverNow();
+  for (const [id, { m, item }] of msgIndex) {
+    if (!m.expires) continue;
+    if (m.expires <= now) { removeItem(id); continue; }
+    const t = item.querySelector(".bub > .ttl");
+    if (t) t.textContent = "⏱ " + fmtLeft(m.expires - now);
+  }
+}, 1000);
+$("onceFile").onchange = () => { const f = $("onceFile").files[0]; $("onceFile").value = ""; if (f) sendPhoto(f, { once: true }); };
+
+/* ---------- zdjęcie jednorazowe ---------- */
+function renderOnce(bubble, m, mine) {
+  bubble.classList.add("once");
+  const opened = m.opened || [];
+  bubble.append(el("b", "", "💣 Zdjęcie jednorazowe"));
+  if (mine) {
+    bubble.append(el("span", "once-info", opened.length ? "👁 Otworzone przez: " + opened.join(", ") : "Jeszcze nikt nie otworzył"));
+  } else if (opened.includes(me)) {
+    bubble.append(el("span", "once-info", "👁 Otwarte — już go nie zobaczysz"));
+  } else {
+    const b = el("button", "small once-open", "👁 Otwórz (tylko raz)");
+    b.type = "button";
+    b.onclick = e => { e.stopPropagation(); openOnce(m, b); };
+    bubble.append(b);
+  }
+}
+async function openOnce(m, btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch("/media/open", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ room: m.room || current.id, id: m.id }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(d.error || "Nie udało się otworzyć zdjęcia"); btn.disabled = false; return; }
+    const v = $("viewer");
+    v.classList.add("once", "open");
+    v.querySelector("img").src = d.data;
+  } catch { toast("Brak połączenia"); btn.disabled = false; }
+}
 
 function openPollForm() {
   const form = el("form", "poll-form");

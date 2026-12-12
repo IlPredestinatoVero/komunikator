@@ -62,6 +62,7 @@ MEDIA_CACHE = 40_000_000       # ile mediów trzymać w pamięci serwera (bajty)
 MEDIA_ID_RE = re.compile(r"^[a-f0-9]{16}$")
 MAX_BODY = 2_200_000           # maks. rozmiar żądania (zdjęcie / nagranie)
 MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
+TTL_CHOICES = (30, 300, 3600, 86400, 604800)   # znikające wiadomości: 30 s, 5 min, 1 h, 1 dzień, 7 dni
 MAX_GIF_UPLOAD = 2_000_000     # animowany GIF z telefonu nie jest kompresowany (ok. 1,5 MB)
 # GIF-y z wyszukiwarki KLIPY (następca Tenora; zgodne API v2). Darmowy klucz: partner.klipy.com
 KLIPY_KEY = os.environ.get("KLIPY_API_KEY", "").strip()
@@ -614,6 +615,10 @@ def ensure_history(rids):
             history[rid] = msgs[-HISTORY_LIMIT:]
 
 
+def expired(m, now=None):
+    return bool(m.get("expires")) and m["expires"] <= (now or time.time())
+
+
 def last_info(rid, nick):
     for m in reversed(history.get(rid, [])):
         if visible_to(m, nick):
@@ -632,6 +637,8 @@ def preview_of(m):
         return "🪙 Rzut monetą: " + m["coin"]
     if m.get("game"):
         return "❌⭕ Kółko i krzyżyk"
+    if m.get("once"):
+        return "💣 Zdjęcie jednorazowe"
     if (m.get("gif") or (m.get("animated") and "image" in m)) and not m.get("text"):
         return "🎞️ GIF"
     if m.get("text"):
@@ -678,7 +685,7 @@ def build_special(kind, data, nick):
 def last_summary(rid, nick):
     """Ostatnia wiadomość widoczna dla tej osoby — do podglądu na liście rozmów."""
     for m in reversed(history.get(rid, [])):
-        if visible_to(m, nick):
+        if visible_to(m, nick) and not expired(m):
             return {"last_ts": m.get("ts"), "last_nick": m.get("nick"), "last_text": preview_of(m),
                     "last_id": m.get("id"), "last_pm": bool(m.get("to"))}
     return {"last_ts": None, "last_nick": None, "last_text": "", "last_id": None, "last_pm": False}
@@ -1316,6 +1323,53 @@ def gif_search(q, pos):
     return result
 
 
+# ---------------------------------------------------------------- znikające wiadomości
+
+def expire_now():
+    """Usuwa wygasłe wiadomości z historii, ich media z bazy i znika je u wszystkich."""
+    now = time.time()
+    gone, touched = [], []
+    with hist_lock:
+        for rid, msgs in list(history.items()):
+            dead = {m["id"] for m in msgs if expired(m, now) and m.get("id")}
+            if not dead:
+                continue
+            gone += [(rid, m) for m in msgs if m.get("id") in dead]
+            msgs[:] = [m for m in msgs if m.get("id") not in dead]
+            for j, x in enumerate(msgs):
+                if (x.get("reply") or {}).get("id") in dead:
+                    msgs[j] = dict(x, reply=dict(x["reply"], text="Wiadomość zniknęła", deleted=True))
+                    touched.append((rid, msgs[j]))
+    if not gone:
+        return
+    for rid in {r for r, _ in gone}:
+        mark_dirty(rid)
+    media_delete([media_id_of(m) for _, m in gone])
+    for rid, m in gone:
+        room = get_room(rid)
+        if room:
+            send_to({x for x in room["members"] if visible_to(m, x)}, {"type": "remove", "room": rid, "id": m["id"]})
+    for rid, x in touched:
+        room = get_room(rid)
+        if room:
+            send_update(room, x)
+
+
+def expire_worker():
+    try:     # po restarcie wczytaj historie, żeby wygasłe wiadomości zniknęły także w nieotwieranych pokojach
+        rids = [k[len("hist2:"):] for k in store.keys("hist2:*")]
+        for i in range(0, len(rids), 40):
+            ensure_history(rids[i:i + 40])
+    except StoreError as e:
+        print("Nie wczytano historii do znikania:", e, file=sys.stderr)
+    while True:
+        try:
+            expire_now()
+        except Exception as e:
+            print("Błąd znikania wiadomości:", e, file=sys.stderr)
+        time.sleep(3)
+
+
 def post_message(room, event, image_data=None):
     rid = room["id"]
     ensure_history([rid])
@@ -1545,7 +1599,7 @@ class Handler(BaseHTTPRequestHandler):
             "/admin/kick": self.handle_admin_kick, "/admin/password": self.handle_admin_password,
             "/admin/room/delete": self.handle_admin_room_delete, "/admin/announce": self.handle_admin_announce,
             "/push/subscribe": self.handle_push_subscribe, "/push/unsubscribe": self.handle_push_unsubscribe,
-            "/push/visible": self.handle_push_visible,
+            "/push/visible": self.handle_push_visible, "/media/open": self.handle_media_open,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -1724,9 +1778,10 @@ class Handler(BaseHTTPRequestHandler):
         if not can_access(room, nick):
             return self.send_json(403, {"error": "nie masz dostępu do tej rozmowy"})
         ensure_history([rid])
+        now = time.time()
         with hist_lock:
-            msgs = [m for m in history.get(rid, []) if visible_to(m, nick)]
-        self.send_json(200, {"room": public_room(room), "members": member_list(room), "messages": msgs})
+            msgs = [m for m in history.get(rid, []) if visible_to(m, nick) and not expired(m, now)]
+        self.send_json(200, {"room": public_room(room), "members": member_list(room), "messages": msgs, "now": now})
 
     # --- znajomi
 
@@ -1851,6 +1906,15 @@ class Handler(BaseHTTPRequestHandler):
                 duration = max(0.3, min(float(data.get("duration") or 0), 600.0))
             except (TypeError, ValueError):
                 duration = 0
+        ttl = 0
+        if data.get("ttl"):
+            try:
+                ttl = int(data["ttl"])
+            except (TypeError, ValueError):
+                ttl = -1
+            if ttl not in TTL_CHOICES:
+                return self.send_json(400, {"error": "nieprawidłowy czas znikania"})
+        once = bool(data.get("once")) and image is not None
         special = None
         kind = data.get("kind")
         if kind:
@@ -1887,6 +1951,12 @@ class Handler(BaseHTTPRequestHandler):
             event["to"] = to
         if reply:
             event["reply"] = reply
+        if ttl:
+            event["ttl"] = ttl
+            event["expires"] = round(event["ts"] + ttl, 2)
+        if once:
+            event["once"] = True
+            event["opened"] = []
         if gif:
             event["gif"] = gif
         if image:
@@ -1970,6 +2040,40 @@ class Handler(BaseHTTPRequestHandler):
                 tabs.pop((device, tab), None)
         self.send_json(200, {"ok": True})
 
+    def handle_media_open(self, data):
+        """Zdjęcie jednorazowe: każdy odbiorca może je otworzyć tylko raz."""
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        rid = room["id"]
+        with hist_lock:
+            _, m = find_message(rid, mid)
+        if m is None or not m.get("once") or m.get("deleted") or expired(m) or not visible_to(m, nick):
+            return self.send_json(404, {"error": "nie ma takiego zdjęcia"})
+        if m["nick"] == nick:
+            return self.send_json(403, {"error": "zdjęcie jednorazowe widzą tylko odbiorcy"})
+        if nick in m.get("opened", []):
+            return self.send_json(410, {"error": "to zdjęcie już otworzyłeś(-aś)"})
+        media_id = media_id_of(m)
+        got = media_get(media_id) if media_id else None
+        if not got:
+            return self.send_json(410, {"error": "zdjęcie wygasło"})
+        with hist_lock:
+            n, m = find_message(rid, mid)
+            if m is None or nick in m.get("opened", []):
+                return self.send_json(410, {"error": "to zdjęcie już otworzyłeś(-aś)"})
+            m = dict(m, opened=m.get("opened", []) + [nick])
+            history[rid][n] = m
+            recipients = {x for x in room["members"] if x != m["nick"] and visible_to(m, x)}
+            everyone = recipients <= set(m["opened"])
+        mark_dirty(rid)
+        send_update(room, m)
+        if everyone:      # wszyscy już widzieli — zdjęcie znika z bazy
+            threading.Thread(target=media_delete, args=([media_id],), daemon=True).start()
+        mime, raw = got
+        self.send_json(200, {"data": f"data:{mime};base64,{base64.b64encode(raw).decode()}"})
+
     def handle_media(self, path):
         """GET /media/<pokój>/<id> — zdjęcie albo nagranie (z obsługą Range dla Safari)."""
         nick = self.need_login()
@@ -1985,7 +2089,8 @@ class Handler(BaseHTTPRequestHandler):
         ensure_history([rid])
         with hist_lock:
             _, m = find_message(rid, mid)
-        if m is None or m.get("deleted") or not visible_to(m, nick) or media_id_of(m) != mid:
+        if (m is None or m.get("deleted") or m.get("once") or expired(m) or not visible_to(m, nick)
+                or media_id_of(m) != mid):
             return self.send_json(404, {"error": "not found"})
         got = media_get(mid)
         if not got:
@@ -2373,7 +2478,7 @@ class Handler(BaseHTTPRequestHandler):
             n, m = find_message(room["id"], mid)
             if m is None or m.get("nick") != nick or m.get("deleted"):
                 error = (404, "nie możesz edytować tej wiadomości")
-            elif any(k in m for k in ("poll", "dice", "coin", "game", "gif")):
+            elif any(k in m for k in ("poll", "dice", "coin", "game", "gif", "once")):
                 error = (400, "tej wiadomości nie można edytować")
             elif not text and not ("image" in m or m.get("image_gone") or "audio" in m or m.get("audio_gone")):
                 error = (400, "wiadomość nie może być pusta")
@@ -2507,6 +2612,7 @@ if __name__ == "__main__":
 
     for _ in range(2):
         threading.Thread(target=push_worker, daemon=True).start()
+    threading.Thread(target=expire_worker, daemon=True).start()
 
     def on_term(*_):
         flush_history()       # zapisz historię przed wyłączeniem (np. przy wdrożeniu)
