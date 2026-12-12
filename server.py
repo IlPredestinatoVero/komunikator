@@ -25,6 +25,7 @@ import os
 import queue
 import re
 import secrets
+import signal
 import sys
 import threading
 import time
@@ -55,6 +56,7 @@ ROOM_ID_RE = re.compile(r"^(?:[A-Z0-9]{4,8}|~[A-F0-9]{10})$")   # kod pokoju alb
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # bez 0/O, 1/I/L — łatwiej przepisać
 MAX_ROOMS_PER_USER = 30
 MAX_FRIENDS = 200
+REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🔥")
 DESCRIBE_MODEL = "claude-opus-5-5"
 DESCRIBE_PROMPT = (
     "Opisz to zdjęcie jednym krótkim zdaniem po polsku (najwyżej około 15 słów), "
@@ -186,6 +188,18 @@ class FileStore:
                 out.append(list(item[0]) if item and isinstance(item[0], list) else [])
             return out
 
+    def pipeline(self, cmds):
+        out = []
+        for c in cmds:
+            name = c[0].upper()
+            if name == "GET":
+                out.append(self.get(c[1]))
+            elif name == "LRANGE":
+                out.append(self.lrange_many([c[1]])[0])
+            else:
+                raise StoreError("FileStore: nieobsługiwane " + name)
+        return out
+
 
 class CachedStore:
     """Pamięć podręczna przed bazą: serwer to jeden proces, więc wszystkie zapisy
@@ -198,8 +212,10 @@ class CachedStore:
         self.cache = {}
         self.lock = threading.Lock()
 
+    NO_CACHE = ("sess:", "hist")
+
     def get(self, key):
-        if key.startswith("sess:"):
+        if key.startswith(self.NO_CACHE):
             return self.inner.get(key)
         with self.lock:
             if key in self.cache:
@@ -211,7 +227,7 @@ class CachedStore:
 
     def set(self, key, value, ttl=None, only_new=False):
         ok = self.inner.set(key, value, ttl=ttl, only_new=only_new)
-        if not key.startswith("sess:"):
+        if not key.startswith(self.NO_CACHE):
             with self.lock:
                 if ok:
                     self.cache[key] = value
@@ -229,6 +245,9 @@ class CachedStore:
 
     def lrange_many(self, keys):
         return self.inner.lrange_many(keys)
+
+    def pipeline(self, cmds):
+        return self.inner.pipeline(cmds)
 
 
 def make_store():
@@ -440,8 +459,11 @@ def member_list(room):
 # ---------------------------------------------------------------- historia
 
 history = {}      # id pokoju -> lista wiadomości (najnowsze zdjęcia w pamięci)
-hist_lock = threading.Lock()
+hist_lock = threading.RLock()
 describe_slots = threading.Semaphore(3)
+dirty = set()     # pokoje, których historię trzeba zapisać w bazie
+dirty_cv = threading.Condition()
+migrated = set()  # pokoje, z których usunięto stary format historii
 
 
 def visible_to(event, nick):
@@ -451,20 +473,32 @@ def visible_to(event, nick):
 
 
 def ensure_history(rids):
+    """Wczytuje historię z bazy (nowy format: jeden JSON; stary: lista wpisów)."""
     missing = [r for r in dict.fromkeys(rids) if r not in history]
     if not missing:
         return
-    results = store.lrange_many(["hist:" + r for r in missing])
+    cmds = []
+    for r in missing:
+        cmds += [["GET", "hist2:" + r], ["LRANGE", "hist:" + r, 0, -1]]
+    results = store.pipeline(cmds)
     with hist_lock:
-        for rid, items in zip(missing, results):
+        for n, rid in enumerate(missing):
             if rid in history:
                 continue
+            blob, old = results[2 * n], results[2 * n + 1]
             msgs = []
-            for raw in items or []:
+            if blob:
                 try:
-                    msgs.append(json.loads(raw))
+                    msgs = json.loads(blob)
                 except ValueError:
-                    pass
+                    msgs = []
+            else:
+                for raw in old or []:
+                    try:
+                        msgs.append(json.loads(raw))
+                    except ValueError:
+                        pass
+            msgs = [m for m in msgs if isinstance(m, dict)]
             msgs.sort(key=lambda m: m.get("ts", 0))
             history[rid] = msgs[-HISTORY_LIMIT:]
 
@@ -478,7 +512,8 @@ def last_info(rid, nick):
 
 def recent_from_others(rid, nick, limit=50):
     """Czasy ostatnich wiadomości od innych — przeglądarka liczy z nich nieprzeczytane."""
-    return [m["ts"] for m in history.get(rid, []) if visible_to(m, nick) and m.get("nick") != nick][-limit:]
+    return [m["ts"] for m in history.get(rid, [])
+            if visible_to(m, nick) and m.get("nick") != nick and not m.get("deleted")][-limit:]
 
 
 def without_image(event):
@@ -488,11 +523,87 @@ def without_image(event):
     return copy
 
 
-def persist(rid, event):
+def public_update(m):
+    """Wiadomość do odświeżenia u innych — bez ponownego wysyłania zdjęcia."""
+    upd = {k: v for k, v in m.items() if k != "image"}
+    if "image" in m:
+        upd["image_live"] = True
+    return upd
+
+
+def find_message(rid, mid):
+    for n, m in enumerate(history.get(rid, [])):
+        if m.get("id") == mid:
+            return n, m
+    return -1, None
+
+
+def reply_snapshot(m):
+    if m.get("deleted"):
+        text = "Wiadomość usunięta"
+    elif m.get("text"):
+        text = m["text"][:120]
+    elif "image" in m or m.get("image_gone"):
+        text = "📷 Zdjęcie"
+    else:
+        text = ""
+    return {"id": m["id"], "nick": m["nick"], "text": text}
+
+
+def mark_dirty(rid):
+    with dirty_cv:
+        dirty.add(rid)
+        dirty_cv.notify()
+
+
+def write_history(rid):
+    with hist_lock:
+        if rid not in history:
+            return True
+        data = json.dumps([without_image(m) for m in history[rid]])
     try:
-        store.push_trim("hist:" + rid, json.dumps(without_image(event)), HISTORY_LIMIT)
+        store.set("hist2:" + rid, data)
+        if rid not in migrated:
+            store.delete("hist:" + rid)
+            migrated.add(rid)
+        return True
     except StoreError as e:
-        print("Nie zapisano wiadomości:", e, file=sys.stderr)
+        print("Nie zapisano historii:", e, file=sys.stderr)
+        with dirty_cv:
+            dirty.add(rid)
+        return False
+
+
+def history_writer():
+    """Zapisuje zmienione historie w tle, zbierając zmiany z krótkiej chwili w jeden zapis."""
+    while True:
+        with dirty_cv:
+            while not dirty:
+                dirty_cv.wait()
+        time.sleep(0.3)
+        with dirty_cv:
+            batch = list(dirty)
+            dirty.clear()
+        ok = all([write_history(rid) for rid in batch])
+        if not ok:
+            time.sleep(5)
+
+
+def flush_history():
+    with dirty_cv:
+        batch = list(dirty)
+        dirty.clear()
+    for rid in batch:
+        write_history(rid)
+
+
+def drop_history(rid):
+    with hist_lock:
+        history.pop(rid, None)
+    with dirty_cv:
+        dirty.discard(rid)
+    store.delete("hist2:" + rid)
+    store.delete("hist:" + rid)
 
 
 def describe_image(data_url):
@@ -534,17 +645,14 @@ def describe_image(data_url):
     return text or None
 
 
-def describe_and_persist(rid, event):
+def describe_later(rid, event):
     desc = describe_image(event["image"])
     if desc:
         with hist_lock:
-            msgs = history.get(rid, [])
-            for i, m in enumerate(msgs):
-                if m.get("id") == event["id"]:
-                    msgs[i] = dict(m, desc=desc)
-                    break
-        event = dict(event, desc=desc)
-    persist(rid, event)
+            n, m = find_message(rid, event["id"])
+            if m is not None and not m.get("deleted"):
+                history[rid][n] = dict(m, desc=desc)
+        mark_dirty(rid)
 
 
 def post_message(room, event):
@@ -555,14 +663,18 @@ def post_message(room, event):
         msgs.append(event)
         del msgs[:-HISTORY_LIMIT]
         # starsze zdjęcia wypadają z pamięci; zostaje opis (gdy już jest)
-        with_images = [i for i, m in enumerate(msgs) if "image" in m]
-        for i in with_images[:-IMAGES_IN_MEMORY]:
-            msgs[i] = without_image(msgs[i])
+        with_images = [n for n, m in enumerate(msgs) if "image" in m]
+        for n in with_images[:-IMAGES_IN_MEMORY]:
+            msgs[n] = without_image(msgs[n])
     send_to({m for m in room["members"] if visible_to(event, m)}, event)
-    if "image" in event:
-        threading.Thread(target=describe_and_persist, args=(rid, event), daemon=True).start()
-    else:
-        persist(rid, event)
+    mark_dirty(rid)
+    if "image" in event and ai_client is not None:
+        threading.Thread(target=describe_later, args=(rid, event), daemon=True).start()
+
+
+def send_update(room, m):
+    send_to({x for x in room["members"] if visible_to(m, x)},
+            {"type": "update", "room": room["id"], "message": public_update(m)})
 
 
 # ---------------------------------------------------------------- stan dla przeglądarki
@@ -699,6 +811,8 @@ class Handler(BaseHTTPRequestHandler):
             "/rooms/leave": self.handle_room_leave,
             "/friends/request": self.handle_friend_request, "/friends/accept": self.handle_friend_accept,
             "/friends/decline": self.handle_friend_decline, "/friends/remove": self.handle_friend_remove,
+            "/react": self.handle_react, "/edit": self.handle_edit, "/delete": self.handle_delete,
+            "/typing": self.handle_typing,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -823,9 +937,7 @@ class Handler(BaseHTTPRequestHandler):
                 for member in room["members"]:
                     set_my_rooms(member, [c for c in my_rooms(member) if c != rid])
                 store.delete("room:" + rid)
-                store.delete("hist:" + rid)
-                with hist_lock:
-                    history.pop(rid, None)
+                drop_history(rid)
                 send_to(set(room["members"]),
                         {"type": "room_removed", "id": rid, "name": room["name"], "by": nick, "deleted": True})
                 return self.send_json(200, {"ok": True, "deleted": True})
@@ -934,9 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 jset("friends:" + target.lower(), [f for f in friends_of(target) if f != nick])
                 rid = dm_id(nick, target)
                 store.delete("room:" + rid)
-                store.delete("hist:" + rid)
-                with hist_lock:
-                    history.pop(rid, None)
+                drop_history(rid)
             state = friends_state(nick)
         if target:
             push_friends(target)
@@ -967,13 +1077,128 @@ class Handler(BaseHTTPRequestHandler):
             if not match:
                 return self.send_json(400, {"error": f"{to} nie należy do tego pokoju"})
             to = match
+        reply = None
+        reply_to = clean(data.get("reply_to"), 40)
+        if reply_to:
+            ensure_history([rid])
+            with hist_lock:
+                _, orig = find_message(rid, reply_to)
+            if orig and visible_to(orig, nick):
+                reply = reply_snapshot(orig)
+                if orig.get("to"):   # odpowiedź na prywatną wiadomość zostaje prywatna
+                    to = orig["nick"] if orig["nick"] != nick else orig["to"]
         event = {"type": "message", "id": secrets.token_hex(8), "room": rid,
                  "nick": nick, "text": text, "ts": time.time()}
         if to:
             event["to"] = to
+        if reply:
+            event["reply"] = reply
         if image:
             event["image"] = image
         post_message(room, event)
+        self.send_json(200, {"ok": True})
+
+    # --- reakcje, edycja, usuwanie, „pisze…”
+
+    def message_target(self, data):
+        nick = self.need_login()
+        if not nick:
+            return None
+        rid = norm_id(data.get("room"))
+        room = get_room(rid)
+        if not can_access(room, nick):
+            self.send_json(403, {"error": "nie masz dostępu do tej rozmowy"})
+            return None
+        ensure_history([rid])
+        return nick, room, clean(data.get("id"), 40)
+
+    def handle_react(self, data):
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        emoji = data.get("emoji")
+        if emoji not in REACTIONS:
+            return self.send_json(400, {"error": "nieznana reakcja"})
+        with hist_lock:
+            n, m = find_message(room["id"], mid)
+            if m is None or m.get("deleted") or not visible_to(m, nick):
+                m = None
+            else:
+                reactions = {k: list(v) for k, v in m.get("reactions", {}).items()}
+                users = reactions.setdefault(emoji, [])
+                if nick in users:
+                    users.remove(nick)
+                else:
+                    users.append(nick)
+                reactions = {k: v for k, v in reactions.items() if v}
+                m = {k: v for k, v in m.items() if k != "reactions"}
+                if reactions:
+                    m["reactions"] = reactions
+                history[room["id"]][n] = m
+        if m is None:
+            return self.send_json(404, {"error": "nie ma takiej wiadomości"})
+        mark_dirty(room["id"])
+        send_update(room, m)
+        self.send_json(200, {"ok": True})
+
+    def handle_edit(self, data):
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        text = clean(data.get("text"), 2000)
+        error = None
+        with hist_lock:
+            n, m = find_message(room["id"], mid)
+            if m is None or m.get("nick") != nick or m.get("deleted"):
+                error = (404, "nie możesz edytować tej wiadomości")
+            elif not text and not ("image" in m or m.get("image_gone")):
+                error = (400, "wiadomość nie może być pusta")
+            else:
+                m = dict(m, text=text, edited=True)
+                history[room["id"]][n] = m
+        if error:
+            return self.send_json(error[0], {"error": error[1]})
+        mark_dirty(room["id"])
+        send_update(room, m)
+        self.send_json(200, {"ok": True})
+
+    def handle_delete(self, data):
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        touched = []
+        with hist_lock:
+            n, m = find_message(room["id"], mid)
+            if m is None or m.get("nick") != nick:
+                m = None
+            else:
+                m = {k: m[k] for k in ("type", "id", "room", "nick", "ts", "to") if k in m}
+                m["deleted"] = True
+                msgs = history[room["id"]]
+                msgs[n] = m
+                for j, x in enumerate(msgs):     # cytaty usuniętej wiadomości też znikają
+                    if (x.get("reply") or {}).get("id") == mid:
+                        msgs[j] = dict(x, reply=dict(x["reply"], text="Wiadomość usunięta", deleted=True))
+                        touched.append(msgs[j])
+        if m is None:
+            return self.send_json(404, {"error": "nie możesz usunąć tej wiadomości"})
+        mark_dirty(room["id"])
+        for x in [m] + touched:
+            send_update(room, x)
+        self.send_json(200, {"ok": True})
+
+    def handle_typing(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        rid = norm_id(data.get("room"))
+        room = get_room(rid)
+        if not can_access(room, nick):
+            return self.send_json(403, {"error": "nie masz dostępu do tej rozmowy"})
+        send_to(set(room["members"]) - {nick}, {"type": "typing", "room": rid, "nick": nick})
         self.send_json(200, {"ok": True})
 
     def stream(self):
@@ -1044,6 +1269,12 @@ def make_ai_client():
 if __name__ == "__main__":
     store = make_store()
     ai_client, ai_status = make_ai_client()
+    threading.Thread(target=history_writer, daemon=True).start()
+
+    def on_term(*_):
+        flush_history()       # zapisz historię przed wyłączeniem (np. przy wdrożeniu)
+        os._exit(0)
+    signal.signal(signal.SIGTERM, on_term)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", 8000))
     server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     server.daemon_threads = True

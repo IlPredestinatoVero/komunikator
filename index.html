@@ -187,6 +187,52 @@
   .bub .gone { display: block; font-style: italic; color: var(--muted); padding: 4px 9px; }
   .msg.mine .bub .gone { color: rgba(255,255,255,.8); }
   .msg.fresh { animation: pop .28s cubic-bezier(.2,.9,.3,1.3); }
+  .item { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; }
+  .msg.mine .item { align-items: flex-end; }
+  .bub .txt { display: block; }
+  .bub .quote { display: block; font-size: 13px; line-height: 1.35; border-left: 3px solid var(--pink); background: rgba(255,255,255,.07);
+                padding: 5px 10px; border-radius: 8px; margin: 0 0 6px; cursor: pointer; max-width: 320px; overflow: hidden;
+                text-overflow: ellipsis; white-space: nowrap; color: rgba(236,233,255,.85); }
+  .msg.mine .bub .quote { background: rgba(0,0,0,.2); border-left-color: #fff; color: rgba(255,255,255,.9); }
+  .bub .quote b { margin-right: 6px; color: var(--pink); }
+  .msg.mine .bub .quote b { color: #fff; }
+  .bub .quote.gone { font-style: italic; opacity: .7; }
+  .bub .edited { font-size: 11px; opacity: .6; margin-left: 6px; font-style: italic; }
+  .bub.deleted { font-style: italic; color: var(--dim) !important; background: transparent !important; border: 1px dashed var(--line-2) !important; box-shadow: none !important; }
+  .reacts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .reacts:empty { display: none; }
+  .chip { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 9px; font-size: 13px;
+          box-shadow: none; color: var(--text); font-weight: 600; }
+  .chip.mine { border-color: rgba(240,171,252,.75); background: rgba(240,171,252,.16); box-shadow: 0 0 10px rgba(240,171,252,.25); }
+  .actions { position: absolute; top: -18px; right: -10px; display: none; gap: 1px; padding: 3px; background: rgba(19,19,31,.96);
+             border: 1px solid var(--line-2); border-radius: 999px; z-index: 4; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .msg.mine .actions { right: auto; left: -10px; }
+  .actions:empty { display: none !important; }
+  .actions button { background: none; box-shadow: none; padding: 4px 7px; font-size: 15px; border-radius: 999px; color: var(--text); font-weight: 500; }
+  .actions button:hover { background: var(--surface-2); }
+  .actions.picking button { font-size: 19px; padding: 3px 6px; }
+  @media (hover: hover) { .item:hover .actions { display: flex; } }
+  @media (hover: hover) and (min-width: 761px) {
+    .actions { top: 50%; right: auto; left: calc(100% + 6px); transform: translateY(-50%); }
+    .msg.mine .actions { left: auto; right: calc(100% + 6px); }
+    .item::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 12px; }
+    .msg.mine .item::after { left: auto; right: 100%; }
+  }
+  .item.open .actions { display: flex; }
+  .item.open .bub { outline: 1px solid rgba(167,139,250,.5); outline-offset: 2px; }
+  .item.flash .bub { animation: flash 1.4s; }
+  @keyframes flash { 30% { box-shadow: 0 0 0 3px var(--pink), 0 0 26px var(--pink); } }
+  #typing { min-height: 20px; padding: 0 30px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--pink); animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+  #composeBar { display: flex; align-items: center; gap: 10px; margin: 0 24px 2px; padding: 8px 8px 8px 14px; background: var(--surface);
+                border: 1px solid var(--line); border-left: 3px solid var(--pink); border-radius: 12px; font-size: 13px; color: var(--muted); }
+  #composeBar.edit { border-left-color: var(--violet); }
+  #composeBar .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #composeBar b { color: var(--text); }
+  #composeBar .ghost { padding: 3px 9px; }
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 
   form.send { display: flex; gap: 8px; padding: 12px 24px 18px; align-items: center; flex-wrap: wrap; }
@@ -229,6 +275,9 @@
     #sendBtn { padding: 0 16px; }
     button.icon { width: 38px; }
     #emojiPanel { grid-template-columns: repeat(7, 42px); left: 10px; }
+    #typing { padding: 0 14px; }
+    #composeBar { margin: 0 10px 2px; }
+    .actions { top: -38px; }
     .brand b { font-size: 21px; }
     .list .meta { display: none; }
     .card { padding: 18px 16px; }
@@ -319,6 +368,8 @@
       <button type="button" id="copyLink" title="Skopiuj link do pokoju">🔗 Zaproś</button>
     </header>
     <div id="log"></div>
+    <div id="typing" aria-live="polite"></div>
+    <div id="composeBar" hidden></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
     <form class="send" id="send">
       <button type="button" class="icon" id="emojiBtn" title="Emotki" aria-label="Emotki">😊</button>
@@ -758,7 +809,8 @@ async function openChat(target) {
   $("codeChip").textContent = target.code || "";
   document.title = target.name + " — Messaggio";
   clearLog("ładowanie…");
-  shown = new Set();
+  shown = new Set(); msgIndex = new Map(); typingUsers.clear(); renderTyping();
+  if (compose) cancelCompose();
   members = []; setRecipient("", true); renderMembers(); renderAll();
   loading = true; buffered = [];
   let data;
@@ -782,9 +834,10 @@ async function openChat(target) {
   renderMembers();
   clearLog();
   if (!data.messages.length && !buffered.length)
-    $("log").append(el("div", "sys", target.dm ? `To początek twojej rozmowy z ${target.friend} ✨` : "Nie ma jeszcze wiadomości. Napisz coś! ✨"));
-  const all = data.messages.concat(buffered);
-  all.forEach(m => addMessage(m));
+    $("log").append(el("div", "sys empty-note", target.dm ? `To początek twojej rozmowy z ${target.friend} ✨` : "Nie ma jeszcze wiadomości. Napisz coś! ✨"));
+  data.messages.forEach(m => addMessage(m));
+  for (const b of buffered) { if (b.__update) applyUpdate(b.__update); else addMessage(b); }
+  const all = data.messages.concat(buffered.filter(b => !b.__update));
   buffered = [];
   if (all.length) markRead(target.id, all[all.length - 1].ts);
   renderAll();
@@ -815,10 +868,34 @@ function dayLabel(ts) {
 const onlyEmoji = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,12}$/u.test(s)
                        && /\p{Extended_Pictographic}/u.test(s);
 
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
+const hoverDevice = matchMedia("(hover: hover)").matches;
+let msgIndex = new Map();     // id -> { m, item }
+let compose = null;           // { mode: "reply" | "edit", m }
+const typingUsers = new Map(); // nick -> czas ostatniego sygnału
+let typingTimer = null, lastTypingSent = 0;
+
+function quoteText(r) {
+  const live = msgIndex.get(r.id);
+  if (live && !live.m.deleted) return live.m.text || ((live.m.image || live.m.image_gone) ? "📷 Zdjęcie" : "");
+  return r.text;
+}
+
 function makeBubble(m, mine) {
   const bubble = el("div", "bub" + (m.to ? " pm" : ""));
   bubble.title = fmt(m.ts);
+  if (m.deleted) {
+    bubble.classList.add("deleted");
+    bubble.textContent = "🚫 Wiadomość usunięta";
+    return bubble;
+  }
   if (m.to) bubble.appendChild(el("span", "pm-label", mine ? `🔒 prywatnie do ${m.to}` : "🔒 prywatnie do ciebie"));
+  if (m.reply) {
+    const q = el("span", "quote" + (m.reply.deleted ? " gone" : ""));
+    q.append(el("b", "", m.reply.nick), quoteText(m.reply));
+    q.onclick = e => { e.stopPropagation(); jumpTo(m.reply.id); };
+    bubble.appendChild(q);
+  }
   if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
@@ -832,15 +909,91 @@ function makeBubble(m, mine) {
     bubble.appendChild(g);
   }
   if (m.text) {
-    if (!m.image && !m.image_gone && !m.to && onlyEmoji(m.text)) bubble.classList.add("big");
-    bubble.appendChild(el("span", "", m.text));
+    if (!m.image && !m.image_gone && !m.to && !m.reply && onlyEmoji(m.text)) bubble.classList.add("big");
+    const t = el("span", "txt", m.text);
+    if (m.edited) t.appendChild(el("span", "edited", "(edytowano)"));
+    bubble.appendChild(t);
+  } else if (m.edited) {
+    bubble.appendChild(el("span", "edited", "(edytowano)"));
   }
   return bubble;
+}
+
+function makeReacts(m) {
+  const box = el("div", "reacts");
+  if (m.deleted) return box;
+  for (const [emoji, users] of Object.entries(m.reactions || {})) {
+    const chip = el("button", "chip" + (users.includes(me) ? " mine" : ""), `${emoji} ${users.length}`);
+    chip.type = "button";
+    chip.title = users.join(", ");
+    chip.onclick = e => { e.stopPropagation(); react(m, emoji); };
+    box.appendChild(chip);
+  }
+  return box;
+}
+
+function makeActions(m, mine) {
+  const bar = el("div", "actions");
+  if (m.deleted) return bar;
+  const btn = (label, title, fn) => {
+    const b = el("button", "", label);
+    b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+    b.onclick = e => { e.stopPropagation(); fn(b); };
+    bar.appendChild(b);
+  };
+  btn("😊", "Reakcja", () => {
+    bar.replaceChildren(...REACTIONS.map(emoji => {
+      const b = el("button", "", emoji);
+      b.type = "button"; b.title = emoji;
+      b.onclick = e => { e.stopPropagation(); react(m, emoji); closeItems(); };
+      return b;
+    }));
+    bar.classList.add("picking");
+  });
+  btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
+  if (mine) {
+    btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
+    btn("🗑", "Usuń", () => { closeItems(); removeMessage(m); });
+  }
+  return bar;
+}
+
+function fillItem(item, m) {
+  const mine = m.nick === me;
+  const bubble = makeBubble(m, mine);
+  bubble.onclick = e => {
+    const isImg = e.target.tagName === "IMG";
+    if (!hoverDevice && !item.classList.contains("open") && !m.deleted) { openItem(item); return; }
+    if (isImg) openViewer(e.target.src);
+  };
+  item.oncontextmenu = e => { if (m.deleted) return; e.preventDefault(); openItem(item); };
+  item.replaceChildren(bubble, makeReacts(m), makeActions(m, mine));
+}
+
+function openItem(item) {
+  closeItems();
+  item.classList.add("open");
+}
+function closeItems() {
+  document.querySelectorAll(".item.open").forEach(x => x.classList.remove("open"));
+  document.querySelectorAll(".actions.picking").forEach(bar => {
+    const entry = msgIndex.get(bar.parentElement.dataset.id);
+    if (entry) bar.replaceWith(makeActions(entry.m, entry.m.nick === me));
+  });
+}
+document.addEventListener("click", e => { if (!e.target.closest(".item")) closeItems(); });
+
+function jumpTo(id) {
+  const entry = msgIndex.get(id);
+  if (!entry) return toast("Tej wiadomości nie ma już w historii");
+  entry.item.scrollIntoView({ behavior: "smooth", block: "center" });
+  entry.item.classList.remove("flash"); void entry.item.offsetWidth; entry.item.classList.add("flash");
 }
 
 function addMessage(m, live) {
   if (m.id) { if (shown.has(m.id)) return; shown.add(m.id); }
   const log = $("log");
+  log.querySelectorAll(".empty-note").forEach(n => n.remove());
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const mine = m.nick === me;
   const day = dayKey(m.ts);
@@ -848,25 +1001,43 @@ function addMessage(m, live) {
     log.appendChild(el("div", "day", dayLabel(m.ts)));
     lastDay = day; lastGroup = null;
   }
-  const bubble = makeBubble(m, mine);
+  const item = el("div", "item");
+  item.dataset.id = m.id || "";
+  fillItem(item, m);
+  if (m.id) msgIndex.set(m.id, { m, item });
   const g = lastGroup;
   if (g && g.nick === m.nick && (g.to || "") === (m.to || "") && m.ts - g.ts < 300) {
-    g.col.appendChild(bubble);
+    g.col.appendChild(item);
     g.ts = m.ts;
-    if (live) bubble.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+    if (live) item.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
   } else {
     const row = el("div", "msg" + (mine ? " mine" : "") + (live ? " fresh" : ""));
     const col = el("div", "col");
     const who = el("div", "who");
     if (!mine && !(current && current.dm)) who.append(m.nick);
     who.appendChild(el("time", "", fmt(m.ts)));
-    col.append(who, bubble);
+    col.append(who, item);
     if (!mine) row.append(avatar(m.nick));
     row.append(col);
     log.appendChild(row);
     lastGroup = { nick: m.nick, to: m.to, ts: m.ts, col };
   }
+  if (live) { typingUsers.delete(m.nick); renderTyping(); }
   if (atBottom || mine) log.scrollTop = log.scrollHeight;
+}
+
+function applyUpdate(upd) {
+  const entry = msgIndex.get(upd.id);
+  if (!entry) return;
+  const m = { ...upd };
+  if (upd.image_live) { if (entry.m.image) m.image = entry.m.image; else m.image_gone = true; }
+  delete m.image_live;
+  entry.m = m;
+  fillItem(entry.item, m);
+  // odśwież cytaty tej wiadomości w innych dymkach
+  for (const other of msgIndex.values())
+    if (other.m.reply && other.m.reply.id === m.id) fillItem(other.item, other.m);
+  if (compose && compose.m.id === m.id && m.deleted) cancelCompose();
 }
 
 function addSystem(text) {
@@ -874,6 +1045,67 @@ function addSystem(text) {
   lastGroup = null;
   $("log").scrollTop = $("log").scrollHeight;
 }
+
+async function react(m, emoji) {
+  const r = await api("/react", { room: current.id, id: m.id, emoji });
+  if (!r.ok && r.status !== 401) toast(r.data.error || "Nie udało się dodać reakcji");
+}
+
+async function removeMessage(m) {
+  if (!confirm("Usunąć tę wiadomość? Zniknie u wszystkich.")) return;
+  const r = await api("/delete", { room: current.id, id: m.id });
+  if (!r.ok && r.status !== 401) toast(r.data.error || "Nie udało się usunąć");
+}
+
+/* ---------- pasek nad polem pisania: odpowiedź / edycja ---------- */
+function startCompose(mode, m) {
+  compose = { mode, m };
+  const bar = $("composeBar");
+  const t = el("span", "t");
+  if (mode === "reply") {
+    t.append("↩ Odpowiadasz ", el("b", "", m.nick === me ? "sobie" : m.nick), ": " + (m.text || ((m.image || m.image_gone) ? "📷 Zdjęcie" : "")));
+    if (m.to) t.append(" 🔒");
+    $("text").placeholder = m.to ? "Odpowiedź prywatna…" : "Napisz odpowiedź…";
+  } else {
+    t.append("✏️ ", el("b", "", "Edytujesz wiadomość"), " — Enter zapisuje, Esc anuluje");
+    $("text").value = m.text || "";
+    $("text").placeholder = "Nowa treść…";
+  }
+  const x = el("button", "ghost", "✕");
+  x.type = "button"; x.title = "Anuluj"; x.onclick = cancelCompose;
+  bar.replaceChildren(t, x);
+  bar.hidden = false;
+  bar.className = mode;
+  $("text").focus();
+}
+
+function cancelCompose() {
+  const wasEdit = compose && compose.mode === "edit";
+  compose = null;
+  $("composeBar").hidden = true;
+  if (wasEdit) $("text").value = "";
+  setRecipient($("to").value, true);
+}
+
+/* ---------- „pisze…” ---------- */
+function renderTyping() {
+  const now = Date.now();
+  for (const [n, t] of typingUsers) if (now - t > 4000) typingUsers.delete(n);
+  const names = [...typingUsers.keys()];
+  const box = $("typing");
+  if (!names.length) { box.replaceChildren(); clearInterval(typingTimer); typingTimer = null; return; }
+  const who = names.length === 1 ? `${names[0]} pisze` : names.length === 2 ? `${names[0]} i ${names[1]} piszą` : "Kilka osób pisze";
+  box.replaceChildren(el("span", "dots", ""), who);
+  box.firstChild.append(el("i"), el("i"), el("i"));
+  if (!typingTimer) typingTimer = setInterval(renderTyping, 1000);
+}
+
+$("text").addEventListener("input", () => {
+  if (!current || !$("text").value.trim() || (compose && compose.mode === "edit")) return;
+  if (Date.now() - lastTypingSent < 2500) return;
+  lastTypingSent = Date.now();
+  fetch("/typing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ room: current.id }) }).catch(() => {});
+});
 
 /* ---------- połączenie na żywo ---------- */
 function setStatus(text, live) { $("status").textContent = text; $("status").classList.toggle("live", !!live); }
@@ -929,6 +1161,13 @@ function handleEvent(ev) {
     else renderAll();
   } else if (ev.type === "friends") {
     applyFriends(ev);
+  } else if (ev.type === "update") {
+    if (current && current.id === ev.room) {
+      if (loading) buffered.push({ __update: ev.message });
+      else applyUpdate(ev.message);
+    }
+  } else if (ev.type === "typing") {
+    if (current && current.id === ev.room) { typingUsers.set(ev.nick, Date.now()); renderTyping(); }
   }
 }
 
@@ -937,13 +1176,15 @@ async function post(payload) {
     const r = await fetch("/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room: current.id, to: current.dm ? "" : $("to").value, ...payload }),
+      body: JSON.stringify({ room: current.id, to: current.dm ? "" : $("to").value,
+                             ...(compose && compose.mode === "reply" ? { reply_to: compose.m.id } : {}), ...payload }),
     });
     if (r.status === 401) { showLogin(); return false; }
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
       addSystem("Nie udało się wysłać: " + (err.error || r.status));
     }
+    if (r.ok && compose && compose.mode === "reply") cancelCompose();
     return r.ok;
   } catch {
     addSystem("Brak połączenia — wiadomość nie wysłana.");
@@ -954,6 +1195,14 @@ async function post(payload) {
 $("send").onsubmit = async e => {
   e.preventDefault();
   const text = $("text").value.trim();
+  if (compose && compose.mode === "edit") {
+    const m = compose.m;
+    if (text === (m.text || "")) return cancelCompose();
+    const r = await api("/edit", { room: current.id, id: m.id, text });
+    if (r.ok) cancelCompose();
+    else if (r.status !== 401) toast(r.data.error || "Nie udało się zapisać");
+    return;
+  }
   if (!text) return;
   $("text").value = "";
   $("emojiPanel").classList.remove("open");
@@ -977,7 +1226,10 @@ document.addEventListener("click", e => {
   if (!e.target.closest("#emojiPanel, #emojiBtn")) $("emojiPanel").classList.remove("open");
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); }
+  if (e.key === "Escape") {
+    $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); closeItems();
+    if (compose) cancelCompose();
+  }
 });
 
 /* ---------- zdjęcia ---------- */
@@ -1034,12 +1286,10 @@ $("log").addEventListener("drop", e => {
   const f = e.dataTransfer.files[0];
   if (f) sendPhoto(f);
 });
-$("log").addEventListener("click", e => {
-  if (e.target.tagName === "IMG") {
-    $("viewer").querySelector("img").src = e.target.src;
-    $("viewer").classList.add("open");
-  }
-});
+function openViewer(src) {
+  $("viewer").querySelector("img").src = src;
+  $("viewer").classList.add("open");
+}
 $("viewer").onclick = () => $("viewer").classList.remove("open");
 
 /* ---------- start ---------- */
