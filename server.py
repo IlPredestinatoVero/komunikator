@@ -48,6 +48,8 @@ IMAGES_IN_MEMORY = 10          # ile ostatnich zdjęć na pokój trzymać w pami
 MAX_BODY = 1_500_000           # maks. rozmiar żądania (zdjęcie po kompresji)
 MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
 IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
+AUDIO_RE = re.compile(r"^data:audio/(webm|ogg|mp4|mpeg|aac|x-m4a)(;codecs=[\w.,\- ]+)?;base64,[A-Za-z0-9+/=]+$")
+MAX_AUDIO = 1_100_000          # ok. 2 minuty nagrania w niskiej jakości
 NICK_RE = re.compile(r"^[\w.\-]{2,20}$")   # litery (też polskie), cyfry, _ . -
 MIN_PASSWORD, MAX_PASSWORD = 6, 200
 SESSION_TTL = 30 * 24 * 3600   # 30 dni
@@ -695,17 +697,22 @@ def valid_reaction(e):
 
 
 def without_image(event):
-    copy = {k: v for k, v in event.items() if k != "image"}
+    """Kopia bez zdjęcia i nagrania (te są tylko w pamięci serwera)."""
+    copy = {k: v for k, v in event.items() if k not in ("image", "audio")}
     if "image" in event:
         copy["image_gone"] = True
+    if "audio" in event:
+        copy["audio_gone"] = True
     return copy
 
 
 def public_update(m):
     """Wiadomość do odświeżenia u innych — bez ponownego wysyłania zdjęcia."""
-    upd = {k: v for k, v in m.items() if k != "image"}
+    upd = {k: v for k, v in m.items() if k not in ("image", "audio")}
     if "image" in m:
         upd["image_live"] = True
+    if "audio" in m:
+        upd["audio_live"] = True
     return upd
 
 
@@ -839,12 +846,12 @@ def post_message(room, event):
         msgs.append(event)
         del msgs[:-HISTORY_LIMIT]
         # starsze zdjęcia wypadają z pamięci; zostaje opis (gdy już jest)
-        with_images = [n for n, m in enumerate(msgs) if "image" in m]
+        with_images = [n for n, m in enumerate(msgs) if "image" in m or "audio" in m]
         for n in with_images[:-IMAGES_IN_MEMORY]:
             msgs[n] = without_image(msgs[n])
     send_to({m for m in room["members"] if visible_to(event, m)}, event)
     mark_dirty(rid)
-    if "image" in event and ai_client is not None:
+    if event.get("image") and ai_client is not None:
         threading.Thread(target=describe_later, args=(rid, event), daemon=True).start()
 
 
@@ -1316,14 +1323,23 @@ class Handler(BaseHTTPRequestHandler):
         if image is not None:
             if not isinstance(image, str) or len(image) > MAX_IMAGE or not IMAGE_RE.match(image):
                 return self.send_json(400, {"error": "nieprawidłowe zdjęcie"})
+        audio = data.get("audio") or None
+        duration = 0
+        if audio is not None:
+            if not isinstance(audio, str) or len(audio) > MAX_AUDIO or not AUDIO_RE.match(audio):
+                return self.send_json(400, {"error": "nieprawidłowe nagranie (najwyżej ok. 2 minuty)"})
+            try:
+                duration = max(0.3, min(float(data.get("duration") or 0), 600.0))
+            except (TypeError, ValueError):
+                duration = 0
         special = None
         kind = data.get("kind")
         if kind:
             special, err = build_special(kind, data, nick)
             if err:
                 return self.send_json(400, {"error": err})
-            text, image = "", None
-        if not (text or image or special):
+            text, image, audio = "", None, None
+        if not (text or image or audio or special):
             return self.send_json(400, {"error": "pusta wiadomość"})
         if room["dm"] or (to and to.lower() == nick.lower()):
             to = None
@@ -1350,6 +1366,9 @@ class Handler(BaseHTTPRequestHandler):
             event["reply"] = reply
         if image:
             event["image"] = image
+        if audio:
+            event["audio"] = audio
+            event["duration"] = round(duration, 1)
         if special:
             event.update(special)
         mentions = [m for m in find_mentions(text, room, nick) if visible_to(event, m)]
@@ -1708,7 +1727,7 @@ class Handler(BaseHTTPRequestHandler):
                 error = (404, "nie możesz edytować tej wiadomości")
             elif any(k in m for k in ("poll", "dice", "coin", "game")):
                 error = (400, "tej wiadomości nie można edytować")
-            elif not text and not ("image" in m or m.get("image_gone")):
+            elif not text and not ("image" in m or m.get("image_gone") or "audio" in m or m.get("audio_gone")):
                 error = (400, "wiadomość nie może być pusta")
             else:
                 m = dict(m, text=text, edited=True)

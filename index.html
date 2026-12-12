@@ -601,6 +601,39 @@
   .bub.game > .small { align-self: center; }
   @media (max-width: 760px) { #plusMenu { left: 54px; bottom: 70px; } .board { grid-template-columns: repeat(3, 64px); } .cell { width: 64px; height: 64px; font-size: 30px; } }
 
+  /* wiadomości głosowe */
+  form.send:not(.has-text) #sendBtn { display: none; }
+  form.send.has-text #micBtn { display: none; }
+  #micBtn { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, var(--ra), var(--rb)); color: #fff; font-size: 20px;
+            box-shadow: 0 0 18px color-mix(in srgb, var(--rb) 40%, transparent); }
+  #recBar { display: none; flex: 1 1 100%; align-items: center; gap: 12px; padding: 0 4px; min-height: 46px; }
+  form.send.recording > :not(#recBar):not(#uploading) { display: none !important; }
+  form.send.recording #recBar { display: flex; }
+  #recBar b { font-variant-numeric: tabular-nums; min-width: 44px; }
+  #recBar > span:nth-child(2) { color: var(--muted); }
+  #recBar .ghost { margin-left: auto; }
+  .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 12px #ef4444; animation: recpulse 1s infinite; }
+  @keyframes recpulse { 50% { opacity: .35; transform: scale(.8); } }
+  .bub.voice { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; min-width: 230px; }
+  .vplay { width: 38px; height: 38px; border-radius: 50%; padding: 0; flex: none; font-size: 14px; display: grid; place-items: center; }
+  .msg.mine .vplay { background: rgba(255,255,255,.22); box-shadow: none; }
+  .vwave { flex: 1; display: flex; align-items: center; gap: 2px; height: 30px; cursor: pointer; }
+  .vwave i { flex: 1; min-width: 2px; border-radius: 2px; background: color-mix(in srgb, currentColor 35%, transparent); transition: background .15s; }
+  .vwave i.on { background: currentColor; }
+  .msg:not(.mine) .vwave { color: var(--rc); }
+  :root[data-theme="light"] .msg:not(.mine) .vwave { color: var(--ra); }
+  .vtime { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .85; min-width: 34px; text-align: right; }
+  /* animacje emotek */
+  .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+  .fx { position: absolute; left: var(--x); font-size: calc(26px * var(--s)); line-height: 1; will-change: transform, opacity; }
+  .fx.fall { top: -40px; animation: fxfall var(--d) cubic-bezier(.25,.6,.45,1) var(--delay) both; }
+  .fx.rise { bottom: -50px; animation: fxrise var(--d) ease-out var(--delay) both; }
+  .fx.bit { width: 9px; height: 14px; border-radius: 2px; }
+  @keyframes fxfall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+                      100% { transform: translate(var(--drift), 110vh) rotate(var(--rot)); opacity: .9; } }
+  @keyframes fxrise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: 1; }
+                      100% { transform: translate(var(--drift), -105vh) scale(1.1); opacity: 0; } }
+
   /* tryb kompaktowy */
   html.compact #log { padding: 8px 18px 6px; gap: 2px; }
   html.compact .msg { margin-top: 3px; gap: 8px; max-width: 78%; }
@@ -755,6 +788,12 @@
       <select id="to" title="Do kogo" aria-label="Do kogo"><option value="">Do: wszyscy</option></select>
       <input id="text" placeholder="Napisz wiadomość…" autocomplete="off" maxlength="2000">
       <button id="sendBtn">Wyślij</button>
+      <button type="button" class="icon mic" id="micBtn" title="Nagraj wiadomość głosową" aria-label="Nagraj wiadomość głosową">🎤</button>
+      <div id="recBar" aria-live="polite">
+        <span class="rec-dot"></span><span>Nagrywanie</span><b id="recTime">0:00</b>
+        <button type="button" class="ghost" id="recCancel">✕ Anuluj</button>
+        <button type="button" id="recSend">➤ Wyślij</button>
+      </div>
       <div id="uploading">Wysyłanie zdjęcia…</div>
     </form>
   </main>
@@ -777,7 +816,7 @@ let lastRead = {};
 let lastGroup = null, lastDay = null;
 
 /* ---------- wygląd: motyw, tryb kompaktowy, ruchome tło ---------- */
-let ui = { theme: "dark", compact: false, aurora: true, sound: true, notify: false };
+let ui = { theme: "dark", compact: false, aurora: true, sound: true, notify: false, fx: true };
 try { ui = { ...ui, ...JSON.parse(localStorage.getItem("messaggio-ui") || "{}") }; } catch {}
 function applyUI() {
   const d = document.documentElement;
@@ -1368,6 +1407,7 @@ function clearLog(note) {
 }
 
 async function openChat(target) {
+  if (recorder) stopRecording(true);
   current = target;
   saved.last = target.id; remember();
   show("app");
@@ -1473,6 +1513,11 @@ function makeBubble(m, mine) {
   if (m.dice) { renderDice(bubble, m); return bubble; }
   if (m.coin) { renderCoin(bubble, m); return bubble; }
   if (m.game) { renderGame(bubble, m); return bubble; }
+  if (m.audio || m.audio_gone) {
+    renderVoice(bubble, m);
+    if (m.text) { const t = el("span", "txt"); appendWithMentions(t, m.text); bubble.appendChild(t); }
+    return bubble;
+  }
   if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
@@ -1590,6 +1635,7 @@ function addMessage(m, live) {
   item.dataset.id = m.id || "";
   fillItem(item, m);
   if (m.id) msgIndex.set(m.id, { m, item });
+  if (live) maybeFx(m);
   if (live && (m.dice || m.coin)) { const b = item.querySelector(".bub"); b.classList.add("rolling"); setTimeout(() => b.classList.remove("rolling"), 1000); }
   const g = lastGroup;
   if (g && g.nick === m.nick && (g.to || "") === (m.to || "") && m.ts - g.ts < 300) {
@@ -1617,7 +1663,8 @@ function applyUpdate(upd) {
   if (!entry) return;
   const m = { ...upd };
   if (upd.image_live) { if (entry.m.image) m.image = entry.m.image; else m.image_gone = true; }
-  delete m.image_live;
+  if (upd.audio_live) { if (entry.m.audio) m.audio = entry.m.audio; else m.audio_gone = true; }
+  delete m.image_live; delete m.audio_live;
   entry.m = m;
   fillItem(entry.item, m);
   // odśwież cytaty tej wiadomości w innych dymkach
@@ -1656,6 +1703,7 @@ function startCompose(mode, m) {
     t.append("✏️ ", el("b", "", "Edytujesz wiadomość"), " — Enter zapisuje, Esc anuluje");
     $("text").value = m.text || "";
     $("text").placeholder = "Nowa treść…";
+    setTimeout(updateComposerMode, 0);
   }
   const x = el("button", "ghost", "✕");
   x.type = "button"; x.title = "Anuluj"; x.onclick = cancelCompose;
@@ -1668,6 +1716,7 @@ function startCompose(mode, m) {
 function cancelCompose() {
   const wasEdit = compose && compose.mode === "edit";
   compose = null;
+  setTimeout(updateComposerMode, 0);
   $("composeBar").hidden = true;
   if (wasEdit) $("text").value = "";
   setRecipient($("to").value, true);
@@ -1813,6 +1862,7 @@ $("send").onsubmit = async e => {
   $("text").value = "";
   closeEmoji();
   if (!await post({ text })) $("text").value = text;
+  updateComposerMode();
 };
 
 /* ---------- emotki ---------- */
@@ -2102,7 +2152,8 @@ function renderMyProfile(p) {
   look.append(el("h4", "", "Wygląd"),
     segmented("Motyw", [["dark", "🌙 Noc"], ["light", "☀️ Dzień"]], ui.theme, v => setUI("theme", v)),
     segmented("Wiadomości", [[false, "Zwykłe"], [true, "Kompaktowe"]], !!ui.compact, v => setUI("compact", v)),
-    segmented("Ruchome tło", [[true, "Włączone"], [false, "Wyłączone"]], ui.aurora !== false, v => setUI("aurora", v)));
+    segmented("Ruchome tło", [[true, "Włączone"], [false, "Wyłączone"]], ui.aurora !== false, v => setUI("aurora", v)),
+    segmented("Animacje emotek 🎉", [[true, "Włączone"], [false, "Wyłączone"]], ui.fx !== false, v => { setUI("fx", v); if (v) runFx(FX[0]); }));
 
   const notif = el("div", "section");
   const sysRow = segmented("Powiadomienia systemowe", [[true, "Włączone"], [false, "Wyłączone"]], !!ui.notify && "Notification" in window && Notification.permission === "granted",
@@ -2432,6 +2483,135 @@ function renderGame(bubble, m) {
   }
 }
 
+/* ---------- wiadomości głosowe ---------- */
+let recorder = null, recChunks = [], recStart = 0, recTimer = null, recCancel = false, recStream = null;
+const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+function updateComposerMode() { $("send").classList.toggle("has-text", !!$("text").value.trim() || !!(compose && compose.mode === "edit")); }
+$("text").addEventListener("input", updateComposerMode);
+
+async function startRecording() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) return toast("Ta przeglądarka nie nagrywa dźwięku.");
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { return toast("Brak dostępu do mikrofonu — zezwól na niego w ustawieniach strony (kłódka obok adresu)."); }
+  const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+  recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+  recChunks = []; recCancel = false; recStart = Date.now();
+  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  recorder.onstop = finishRecording;
+  recorder.start(250);
+  $("send").classList.add("recording");
+  $("recTime").textContent = "0:00";
+  recTimer = setInterval(() => {
+    const s = (Date.now() - recStart) / 1000;
+    $("recTime").textContent = fmtDur(s);
+    if (s >= 120) stopRecording(false);      // limit 2 minuty
+  }, 250);
+}
+function stopRecording(cancel) {
+  if (!recorder) return;
+  recCancel = cancel;
+  clearInterval(recTimer);
+  if (recorder.state !== "inactive") recorder.stop();
+}
+async function finishRecording() {
+  const duration = (Date.now() - recStart) / 1000;
+  const type = recorder.mimeType || "audio/webm";
+  recStream.getTracks().forEach(t => t.stop());
+  recorder = null;
+  $("send").classList.remove("recording");
+  if (recCancel || duration < 0.6) { if (!recCancel) toast("Za krótkie nagranie"); return; }
+  const blob = new Blob(recChunks, { type });
+  if (blob.size > 800_000) return toast("Nagranie jest za długie");
+  const dataUrl = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  await post({ audio: dataUrl.replace(/^data:audio\/([\w-]+);codecs=([^;,]+);base64/, (m, a, c) => `data:audio/${a};codecs=${c};base64`), duration });
+}
+$("micBtn").onclick = () => startRecording();
+$("recCancel").onclick = () => stopRecording(true);
+$("recSend").onclick = () => stopRecording(false);
+
+let playing = null;
+function waveBars(seed, n = 28) {
+  let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return Array.from({ length: n }, (_, i) => { h = (h * 1103515245 + 12345) >>> 0; return 25 + (h % 75) * (0.55 + 0.45 * Math.sin(i / n * Math.PI)); });
+}
+function renderVoice(bubble, m) {
+  bubble.classList.add("voice");
+  const dur = m.duration || 0;
+  if (!m.audio) {
+    bubble.append(el("span", "gone", `🎤 Wiadomość głosowa (${fmtDur(dur)}) — wygasła`));
+    return;
+  }
+  const audio = new Audio(m.audio); audio.preload = "metadata";
+  const btn = el("button", "vplay", "▶"); btn.type = "button"; btn.setAttribute("aria-label", "Odtwórz wiadomość głosową");
+  const wave = el("span", "vwave");
+  for (const h of waveBars(m.id || "x")) { const bar = el("i"); bar.style.height = h + "%"; wave.append(bar); }
+  const time = el("span", "vtime", fmtDur(dur));
+  const paint = () => {
+    const p = audio.duration && isFinite(audio.duration) ? audio.currentTime / audio.duration : (dur ? audio.currentTime / dur : 0);
+    const k = Math.round(p * wave.children.length);
+    [...wave.children].forEach((b, i) => b.classList.toggle("on", i < k));
+    time.textContent = fmtDur(audio.paused && !audio.currentTime ? dur : audio.currentTime);
+  };
+  audio.ontimeupdate = paint;
+  audio.onended = () => { btn.textContent = "▶"; audio.currentTime = 0; paint(); playing = null; };
+  btn.onclick = e => {
+    e.stopPropagation();
+    if (audio.paused) {
+      if (playing && playing !== audio) { playing.pause(); playing.dispatchEvent(new Event("pause")); }
+      audio.play().then(() => { btn.textContent = "❚❚"; playing = audio; }).catch(() => toast("Nie udało się odtworzyć nagrania w tej przeglądarce"));
+    } else { audio.pause(); btn.textContent = "▶"; }
+  };
+  audio.onpause = () => { btn.textContent = "▶"; };
+  wave.onclick = e => {
+    e.stopPropagation();
+    const total = audio.duration && isFinite(audio.duration) ? audio.duration : dur;
+    if (!total) return;
+    const r = wave.getBoundingClientRect();
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * total;
+    paint();
+  };
+  bubble.append(btn, wave, time);
+}
+
+/* ---------- animacje emotek ---------- */
+const FX = [
+  { re: /🎉|🎊|🥳|🎂/u, type: "confetti" },
+  { re: /❤️|💖|💕|💗|💘|😍|🥰|😘|💞/u, type: "hearts", items: ["❤️", "💖", "💕", "💗"] },
+  { re: /🔥/u, type: "fire", items: ["🔥", "✨"] },
+  { re: /❄️|☃️|⛄/u, type: "snow", items: ["❄️", "❅", "❆"] },
+  { re: /🎈/u, type: "balloons", items: ["🎈", "🎈", "🎈"] },
+  { re: /💸|💰/u, type: "money", items: ["💸", "💵", "💰"] },
+];
+let lastFx = 0;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function maybeFx(m) {
+  if (ui.fx === false || reduceMotion.matches || !m.text || m.deleted || Date.now() - lastFx < 1500) return;
+  const hit = FX.find(f => f.re.test(m.text));
+  if (!hit) return;
+  lastFx = Date.now();
+  runFx(hit);
+}
+function runFx({ type, items }) {
+  const layer = el("div", "fx-layer " + type);
+  const rise = ["hearts", "fire", "balloons"].includes(type);
+  const n = type === "confetti" ? 90 : type === "snow" ? 45 : 28;
+  const colors = ["#a78bfa", "#f472b6", "#fb923c", "#facc15", "#34d399", "#22d3ee", "#f87171"];
+  for (let i = 0; i < n; i++) {
+    const p = el("span", "fx " + (rise ? "rise" : "fall"));
+    if (type === "confetti") { p.classList.add("bit"); p.style.background = colors[i % colors.length]; }
+    else p.textContent = items[i % items.length];
+    p.style.setProperty("--x", (Math.random() * 100).toFixed(1) + "vw");
+    p.style.setProperty("--drift", ((Math.random() - 0.5) * 30).toFixed(1) + "vw");
+    p.style.setProperty("--d", (type === "confetti" ? 2.2 + Math.random() * 1.6 : 2.6 + Math.random() * 2).toFixed(2) + "s");
+    p.style.setProperty("--delay", (Math.random() * (type === "confetti" ? 0.6 : 1.2)).toFixed(2) + "s");
+    p.style.setProperty("--rot", (Math.random() * 720 - 360).toFixed(0) + "deg");
+    p.style.setProperty("--s", (0.7 + Math.random() * 0.9).toFixed(2));
+    layer.append(p);
+  }
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), 5200);
+}
+
 /* ---------- wzmianki @nick ---------- */
 const EVERYONE_WORDS = ["wszyscy", "all", "everyone"];
 function appendWithMentions(node, text) {
@@ -2599,6 +2779,7 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------- start ---------- */
 applyUI();
+updateComposerMode();
 (async () => {
   try {
     const r = await fetch("/me");
