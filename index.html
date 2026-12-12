@@ -67,6 +67,41 @@
   .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
         color: #0a0a14; flex: none; position: relative; letter-spacing: .02em; user-select: none; }
   .av.sm { width: 28px; height: 28px; font-size: 11px; }
+  .av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  .av.clickable { cursor: pointer; transition: transform .12s; }
+  .av.clickable:hover { transform: scale(1.06); }
+  .av.xl { width: 104px; height: 104px; font-size: 34px; box-shadow: 0 0 0 3px rgba(255,255,255,.08), 0 0 40px rgba(124,58,237,.35); }
+  .av.xl.on::after, .av.xl.off::after { width: 20px; height: 20px; right: 4px; bottom: 4px; box-shadow: 0 0 0 3px var(--solid); }
+  .modal { position: fixed; inset: 0; z-index: 15; background: rgba(5,5,12,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+           display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .sheet { width: min(420px, 100%); max-height: 100%; overflow-y: auto; padding: 28px 24px 22px; position: relative;
+           background: rgba(19,19,31,.94); animation: pop .22s ease-out; }
+  .sheet .close { position: absolute; top: 14px; right: 14px; padding: 4px 10px; }
+  .profile-head { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .profile-head h3 { margin: 8px 0 0; font-size: 23px; letter-spacing: -.01em; }
+  .pstatus { font-size: 13px; color: var(--dim); }
+  .pstatus.on { color: var(--online); }
+  .bio { margin: 6px 0 0; color: #d9d5f5; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+  .bio.empty { color: var(--dim); font-style: italic; }
+  .row-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .row-btns.end { justify-content: flex-end; margin-top: 10px; }
+  .sheet .section { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .sheet h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+  .sheet textarea { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface);
+                    color: var(--text); font: inherit; font-size: 16px; resize: none; }
+  .sheet textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px rgba(124,58,237,.3); }
+  .sheet input { width: 100%; }
+  .counter { font-size: 12px; color: var(--dim); text-align: right; }
+  .pw-msg { margin: 2px 0 0; font-size: 14px; }
+  .pw-msg:empty { display: none; }
+  .pw-msg.ok { color: var(--online); }
+  .me-btn { display: flex; align-items: center; gap: 10px; background: transparent; box-shadow: none; padding: 4px 10px 4px 4px;
+            border: 1px solid var(--line-2); border-radius: 999px; color: var(--text); font-weight: 600; font-size: 14px; }
+  .me-btn:hover { background: var(--surface-2); filter: none; }
+  aside .me-btn { margin: auto 4px 0; width: calc(100% - 8px); padding: 6px 12px 6px 6px; }
+  aside .me-btn .n { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list .name.link { cursor: pointer; }
+  .list .name.link:hover { text-decoration: underline; text-decoration-color: var(--line-2); }
   .av.on::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
                   background: var(--online); box-shadow: 0 0 0 2px var(--solid), 0 0 10px var(--online); }
   .av.off::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
@@ -318,7 +353,8 @@
 <div class="lobby" id="lobby" hidden>
   <div class="top">
     <h1 class="brand"><span class="logo"><svg><use href="#m"/></svg></span><b>Messaggio</b></h1>
-    <span class="hello"><span id="meAvatar"></span><b id="meNick"></b> <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
+    <span class="hello"><button type="button" class="me-btn" id="meBtn" title="Mój profil"><span id="meAvatar"></span><span id="meNick"></span></button>
+      <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
   </div>
   <div class="card glass">
     <h2>Twoje pokoje</h2>
@@ -366,7 +402,8 @@
     <button type="button" class="ghost" id="toLobby2">+ Pokoje i znajomi</button>
     <h2 id="membersTitle">W pokoju</h2>
     <ul id="users"></ul>
-    <p class="tip" id="dmTip">Kliknij osobę, aby napisać do niej prywatnie.</p>
+    <p class="tip" id="dmTip">Kliknij osobę, aby napisać do niej prywatnie. Kliknij kółko, aby zobaczyć profil.</p>
+    <button type="button" class="me-btn" id="meRow" title="Mój profil"><span id="meAvatar2"></span><span class="n" id="meNick2"></span><span>⚙️</span></button>
   </aside>
   <main>
     <header>
@@ -398,6 +435,7 @@
 </div>
 
 <div id="viewer"><img alt="Powiększone zdjęcie"></div>
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true"><div class="sheet glass" id="sheet"></div></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -472,12 +510,34 @@ function initials(nick) {
   const letters = [...nick].filter(c => /\p{L}/u.test(c));
   return (letters.length ? letters.slice(0, 2).join("") : nick.slice(0, 2)).toUpperCase();
 }
-function avatar(nick, opts = {}) {
-  const a = el("span", "av" + (opts.sm ? " sm" : "") + (opts.online === true ? " on" : opts.online === false ? " off" : ""), initials(nick));
+const avatarVer = {};   // nick -> wersja zdjęcia profilowego (0 = brak)
+function noteAvatars(map) { for (const [n, v] of Object.entries(map || {})) avatarVer[n] = v; }
+function fillAvatar(a, nick) {
   a.style.background = colorFor(nick);
+  const v = avatarVer[nick];
+  if (v) {
+    const img = document.createElement("img");
+    img.alt = ""; img.loading = "lazy";
+    img.src = `/avatar?nick=${encodeURIComponent(nick)}&v=${v}`;
+    img.onerror = () => { a.replaceChildren(initials(nick)); };
+    a.replaceChildren(img);
+  } else a.replaceChildren(initials(nick));
+}
+function avatar(nick, opts = {}) {
+  const a = el("span", "av" + (opts.sm ? " sm" : "") + (opts.xl ? " xl" : "") + (opts.online === true ? " on" : opts.online === false ? " off" : ""));
+  a.dataset.nick = nick;
   a.title = nick;
-  a.setAttribute("aria-hidden", "true");
+  fillAvatar(a, nick);
+  if (opts.click !== false) {
+    a.classList.add("clickable");
+    a.setAttribute("role", "button");
+    a.setAttribute("aria-label", "Profil: " + nick);
+    a.onclick = e => { e.stopPropagation(); showProfile(nick); };
+  } else a.setAttribute("aria-hidden", "true");
   return a;
+}
+function refreshAvatars(nick) {
+  document.querySelectorAll(".av[data-nick]").forEach(a => { if (a.dataset.nick === nick) fillAvatar(a, nick); });
 }
 function badge(n) { return el("span", "badge", n > 9 ? "9+" : String(n)); }
 
@@ -537,6 +597,7 @@ function closeStream() { if (es) { es.close(); es = null; } }
 
 function showLogin() {
   closeStream();
+  if (typeof closeModal === "function") closeModal();
   me = null; current = null;
   show("login");
   document.title = "Messaggio";
@@ -591,8 +652,7 @@ async function afterLogin(nick) {
   me = nick;
   saved.nick = me; remember();
   loadRead();
-  $("meNick").textContent = me;
-  $("meAvatar").replaceChildren(avatar(me, { sm: true }));
+  renderMe();
   await loadState();
   if (!me) return;
   opens = 0;
@@ -608,6 +668,14 @@ async function afterLogin(nick) {
   else showLobby();
 }
 
+function renderMe() {
+  $("meNick").textContent = me; $("meNick2").textContent = me;
+  $("meAvatar").replaceChildren(avatar(me, { sm: true, click: false }));
+  $("meAvatar2").replaceChildren(avatar(me, { sm: true, click: false }));
+}
+$("meBtn").onclick = () => showProfile(me);
+$("meRow").onclick = () => showProfile(me);
+
 async function loadState() {
   try {
     const r = await fetch("/state");
@@ -621,6 +689,7 @@ async function loadState() {
         ? { ...x, last_ts: old.last_ts, last_nick: old.last_nick, recent: old.recent } : x;
     });
     rooms = newer(s.rooms, "id", rooms); friends = newer(s.friends, "dm", friends); requests = s.requests;
+    noteAvatars(s.avatars); friends.forEach(f => avatarVer[f.nick] = f.av); renderMe();
   } catch {}
   renderAll();
 }
@@ -686,7 +755,9 @@ function renderLobby() {
   const friendItems = friends.map(f => {
     const li = el("li");
     const n = unread(f.dm, f);
-    li.append(avatar(f.nick, { online: f.online }), el("span", "name", f.nick));
+    const fname = el("span", "name link", f.nick);
+    fname.onclick = () => showProfile(f.nick);
+    li.append(avatar(f.nick, { online: f.online }), fname);
     if (n) li.append(badge(n));
     const btn = el("button", "ghost danger", "Usuń");
     btn.type = "button";
@@ -823,6 +894,7 @@ function applyFriends(data) {
   if (!data || !data.friends) return;
   const before = new Set(requests);
   friends = data.friends; requests = data.requests;
+  noteAvatars(data.avatars); friends.forEach(f => avatarVer[f.nick] = f.av);
   requests.filter(n => !before.has(n)).forEach(n => toast(`${n} chce dodać cię do znajomych`));
   if (current && current.dm && !friends.some(f => f.dm === current.id)) {
     showLobby(`${current.friend} nie jest już twoim znajomym.`);
@@ -894,6 +966,7 @@ async function openChat(target) {
   if (current !== target) return;
   loading = false;
   members = data.members;
+  members.forEach(m => avatarVer[m.nick] = m.av);
   renderMembers();
   clearLog();
   if (!data.messages.length && !buffered.length)
@@ -1212,7 +1285,7 @@ function handleEvent(ev) {
     const i = rooms.findIndex(r => r.id === ev.room.id);
     if (i >= 0) rooms[i] = { ...rooms[i], ...ev.room };
     if (current && current.id === ev.room.id) {
-      members = ev.members; renderMembers();
+      members = ev.members; members.forEach(m => avatarVer[m.nick] = m.av); renderMembers();
       applyTheme(ev.room.color); renderColorPicker();
       if (ev.recolored) addSystem(`${ev.recolored === me ? "Zmieniłeś(-aś)" : ev.recolored + " zmienił(a)"} kolor pokoju na: ${(ROOM_THEMES[ev.room.color] || [])[3] || ev.room.color} 🎨`);
       if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju 👋`);
@@ -1231,6 +1304,10 @@ function handleEvent(ev) {
       if (loading) buffered.push({ __update: ev.message });
       else applyUpdate(ev.message);
     }
+  } else if (ev.type === "profile") {
+    avatarVer[ev.nick] = ev.av;
+    refreshAvatars(ev.nick);
+    if (!$("modal").hidden && $("modal").dataset.nick === ev.nick && ev.nick !== me) showProfile(ev.nick);
   } else if (ev.type === "typing") {
     if (current && current.id === ev.room) { typingUsers.set(ev.nick, Date.now()); renderTyping(); }
   }
@@ -1293,6 +1370,7 @@ document.addEventListener("click", e => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); closeItems();
+    if (!$("modal").hidden) closeModal();
     if (compose) cancelCompose();
   }
 });
@@ -1356,6 +1434,141 @@ function openViewer(src) {
   $("viewer").classList.add("open");
 }
 $("viewer").onclick = () => $("viewer").classList.remove("open");
+
+/* ---------- profile ---------- */
+function closeModal() { $("modal").hidden = true; $("sheet").replaceChildren(); $("modal").dataset.nick = ""; }
+$("modal").addEventListener("click", e => { if (e.target === $("modal")) closeModal(); });
+
+function sheetHead(p) {
+  const head = el("div", "profile-head");
+  head.append(avatar(p.nick, { xl: true, online: p.me ? undefined : p.online, click: false }), el("h3", "", p.nick));
+  if (!p.me) head.append(el("span", "pstatus" + (p.online ? " on" : ""), p.online ? "● online" : "offline"));
+  head.append(el("p", "bio" + (p.bio ? "" : " empty"), p.bio || (p.me ? "Nie masz jeszcze opisu." : "Brak opisu.")));
+  return head;
+}
+
+function openSheet(nick, children) {
+  const close = el("button", "ghost close", "✕");
+  close.type = "button"; close.title = "Zamknij"; close.onclick = closeModal;
+  $("sheet").replaceChildren(close, ...children);
+  $("modal").dataset.nick = nick;
+  $("modal").hidden = false;
+}
+
+async function showProfile(nick) {
+  let p;
+  try {
+    const r = await fetch("/profile?nick=" + encodeURIComponent(nick));
+    if (r.status === 401) return showLogin();
+    if (!r.ok) return toast("Nie udało się wczytać profilu");
+    p = await r.json();
+  } catch { return toast("Brak połączenia z serwerem"); }
+  avatarVer[p.nick] = p.av;
+  if (p.me) return renderMyProfile(p);
+  const btns = el("div", "row-btns");
+  const friend = friends.find(f => f.nick === p.nick);
+  if (friend) {
+    const b = el("button", "", "💬 Czat");
+    b.type = "button"; b.onclick = () => { closeModal(); openChat(friendTarget(friend)); };
+    btns.append(b);
+  } else if (requests.includes(p.nick)) {
+    const b = el("button", "", "✅ Akceptuj zaproszenie");
+    b.type = "button"; b.onclick = async () => { await friendAction("/friends/accept", p.nick); showProfile(p.nick); };
+    btns.append(b);
+  } else if (p.invited) {
+    const b = el("button", "ghost", "Zaproszenie wysłane");
+    b.type = "button"; b.disabled = true; btns.append(b);
+  } else {
+    const b = el("button", "", "➕ Zaproś do znajomych");
+    b.type = "button";
+    b.onclick = async () => {
+      const r = await api("/friends/request", { nick: p.nick });
+      if (!r.ok) { if (r.status !== 401) toast(r.data.error || "Nie udało się"); return; }
+      requests = r.data.requests; applyFriends(r.data);
+      toast(r.data.status === "friends" ? `${p.nick} jest teraz twoim znajomym` : `Wysłano zaproszenie do ${p.nick}`);
+      showProfile(p.nick);
+    };
+    btns.append(b);
+  }
+  openSheet(p.nick, [sheetHead(p), btns]);
+}
+
+async function avatarFromFile(file) {
+  const img = await loadImage(file);
+  const size = 256, side = Math.min(img.width, img.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+function renderMyProfile(p) {
+  const photoBtns = el("div", "row-btns");
+  const file = document.createElement("input");
+  file.type = "file"; file.accept = "image/*"; file.hidden = true;
+  const change = el("button", "small", "📷 " + (p.av ? "Zmień zdjęcie" : "Dodaj zdjęcie"));
+  change.type = "button"; change.onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = "";
+    if (!f || !f.type.startsWith("image/")) return toast("To nie jest zdjęcie.");
+    try {
+      const image = await avatarFromFile(f);
+      const r = await api("/profile/avatar", { image });
+      if (!r.ok) { if (r.status !== 401) toast(r.data.error || "Nie udało się zapisać zdjęcia"); return; }
+      avatarVer[me] = r.data.av; refreshAvatars(me); toast("Zdjęcie zapisane ✨"); showProfile(me);
+    } catch { toast("Nie udało się przygotować zdjęcia."); }
+  };
+  photoBtns.append(change, file);
+  if (p.av) {
+    const del = el("button", "ghost", "Usuń zdjęcie");
+    del.type = "button";
+    del.onclick = async () => {
+      const r = await api("/profile/avatar", { image: null });
+      if (r.ok) { avatarVer[me] = 0; refreshAvatars(me); showProfile(me); }
+    };
+    photoBtns.append(del);
+  }
+
+  const bioSec = el("div", "section");
+  const bio = document.createElement("textarea");
+  bio.maxLength = 160; bio.rows = 3; bio.value = p.bio || ""; bio.placeholder = "Napisz coś o sobie…";
+  const counter = el("div", "counter", `${bio.value.length}/160`);
+  bio.oninput = () => counter.textContent = `${bio.value.length}/160`;
+  const saveBio = el("button", "small", "Zapisz opis");
+  saveBio.type = "button";
+  saveBio.onclick = async () => {
+    const r = await api("/profile", { bio: bio.value });
+    if (r.ok) { toast("Opis zapisany"); showProfile(me); } else if (r.status !== 401) toast(r.data.error || "Nie udało się zapisać");
+  };
+  const bioRow = el("div", "row-btns end"); bioRow.append(saveBio);
+  bioSec.append(el("h4", "", "O mnie"), bio, counter, bioRow);
+
+  const pwSec = el("form", "section");
+  const field = (ph, ac) => { const i = document.createElement("input"); i.type = "password"; i.placeholder = ph; i.autocomplete = ac; i.maxLength = 200; return i; };
+  const oldPw = field("Obecne hasło", "current-password"), newPw = field("Nowe hasło (min. 6 znaków)", "new-password"), rep = field("Powtórz nowe hasło", "new-password");
+  const msg = el("p", "pw-msg");
+  const savePw = el("button", "small", "Zmień hasło");
+  pwSec.onsubmit = async e => {
+    e.preventDefault();
+    msg.className = "pw-msg err";
+    if (!oldPw.value || !newPw.value) { msg.textContent = "Wpisz obecne i nowe hasło."; return; }
+    if (newPw.value !== rep.value) { msg.textContent = "Nowe hasła się różnią."; rep.classList.add("invalid"); return; }
+    const r = await api("/password", { old: oldPw.value, new: newPw.value });
+    if (!r.ok) { if (r.status !== 401) { msg.textContent = r.data.error || "Nie udało się"; if (r.status === 403) oldPw.classList.add("invalid"); } return; }
+    msg.className = "pw-msg ok"; msg.textContent = "✅ Hasło zmienione.";
+    oldPw.value = newPw.value = rep.value = "";
+  };
+  [oldPw, newPw, rep].forEach(i => i.addEventListener("input", () => i.classList.remove("invalid")));
+  const pwRow = el("div", "row-btns end"); pwRow.append(savePw);
+  pwSec.append(el("h4", "", "Zmiana hasła"), oldPw, newPw, rep, msg, pwRow);
+
+  const out = el("div", "row-btns");
+  const logoutB = el("button", "ghost", "Wyloguj się");
+  logoutB.type = "button"; logoutB.onclick = () => { closeModal(); logout(); };
+  out.append(logoutB);
+
+  openSheet(me, [sheetHead(p), photoBtns, bioSec, pwSec, out]);
+}
 
 /* ---------- start ---------- */
 (async () => {

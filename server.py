@@ -18,6 +18,7 @@ zostaje w historii, gdy samo zdjęcie już zniknie.
 Uruchom:  python3 server.py  [port]
 Otwórz:   http://localhost:8000
 """
+import base64
 import hashlib
 import hmac
 import json
@@ -58,6 +59,9 @@ MAX_ROOMS_PER_USER = 30
 MAX_FRIENDS = 200
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🔥")
 ROOM_COLORS = ("violet", "pink", "red", "orange", "yellow", "green", "cyan", "blue")
+AVATAR_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
+MAX_AVATAR = 200_000
+MAX_BIO = 160
 DESCRIBE_MODEL = "claude-opus-5-5"
 DESCRIBE_PROMPT = (
     "Opisz to zdjęcie jednym krótkim zdaniem po polsku (najwyżej około 15 słów), "
@@ -414,6 +418,14 @@ def public_room(room):
             "members": len(room["members"]), "dm": room["dm"], "color": room.get("color", "violet")}
 
 
+def get_profile(nick):
+    return jget("prof:" + nick.lower(), {"bio": "", "av": 0})
+
+
+def av_of(nick):
+    return get_profile(nick).get("av", 0)
+
+
 def can_access(room, nick):
     if not room or nick not in room["members"]:
         return False
@@ -454,7 +466,7 @@ def send_to(nicks, event):
 
 
 def member_list(room):
-    return [{"nick": m, "online": is_online(m)} for m in room["members"]]
+    return [{"nick": m, "online": is_online(m), "av": av_of(m)} for m in room["members"]]
 
 
 # ---------------------------------------------------------------- historia
@@ -688,8 +700,9 @@ def friends_state(nick):
         rid = dm_id(nick, f)
         ts, who = last_info(rid, nick)
         out.append({"nick": f, "online": is_online(f), "dm": rid, "last_ts": ts, "last_nick": who,
-                    "recent": recent_from_others(rid, nick)})
-    return {"friends": out, "requests": requests_of(nick)}
+                    "recent": recent_from_others(rid, nick), "av": av_of(f)})
+    reqs = requests_of(nick)
+    return {"friends": out, "requests": reqs, "avatars": {n: av_of(n) for n in reqs + [nick]}}
 
 
 def rooms_state(nick):
@@ -795,6 +808,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200, state)
             elif url.path == "/history":
                 self.handle_history(qs)
+            elif url.path == "/profile":
+                self.handle_profile_get(qs)
+            elif url.path == "/avatar":
+                self.handle_avatar(qs)
             elif url.path == "/events":
                 self.stream()
             else:
@@ -814,6 +831,8 @@ class Handler(BaseHTTPRequestHandler):
             "/friends/decline": self.handle_friend_decline, "/friends/remove": self.handle_friend_remove,
             "/react": self.handle_react, "/edit": self.handle_edit, "/delete": self.handle_delete,
             "/typing": self.handle_typing, "/rooms/color": self.handle_room_color,
+            "/profile": self.handle_profile_set, "/profile/avatar": self.handle_avatar_set,
+            "/password": self.handle_password,
         }
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
@@ -1115,6 +1134,89 @@ class Handler(BaseHTTPRequestHandler):
         if image:
             event["image"] = image
         post_message(room, event)
+        self.send_json(200, {"ok": True})
+
+    # --- profil
+
+    def handle_profile_get(self, qs):
+        nick = self.need_login()
+        if not nick:
+            return
+        acct = get_account(clean(qs.get("nick", [""])[0], 40))
+        if not acct:
+            return self.send_json(404, {"error": "nie ma takiego użytkownika"})
+        who = acct["nick"]
+        prof = get_profile(who)
+        self.send_json(200, {"nick": who, "bio": prof.get("bio", ""), "av": prof.get("av", 0),
+                             "online": is_online(who), "me": who == nick,
+                             "friend": who in friends_of(nick), "invited": nick in requests_of(who)})
+
+    def handle_avatar(self, qs):
+        if not self.need_login():
+            return
+        who = clean(qs.get("nick", [""])[0], 40).lower()
+        raw = store.get("avatar:" + who) if who else None
+        m = AVATAR_RE.match(raw or "")
+        if not m:
+            return self.send_json(404, {"error": "brak zdjęcia"})
+        body = base64.b64decode(m.group(2))
+        self.send_response(200)
+        self.send_header("Content-Type", m.group(1))
+        self.send_header("Content-Length", str(len(body)))
+        # adres zawiera numer wersji zdjęcia, więc można je długo trzymać w pamięci przeglądarki
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable" if qs.get("v") else "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def save_profile(self, nick, **changes):
+        with data_lock:
+            prof = dict(get_profile(nick), **changes)
+            jset("prof:" + nick.lower(), prof)
+        send_to(contacts(nick) | {nick}, {"type": "profile", "nick": nick, "av": prof.get("av", 0), "bio": prof.get("bio", "")})
+        return prof
+
+    def handle_profile_set(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        bio = " ".join(str(data.get("bio") or "").split())[:MAX_BIO]
+        prof = self.save_profile(nick, bio=bio)
+        self.send_json(200, {"ok": True, **prof})
+
+    def handle_avatar_set(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        image = data.get("image") or None
+        if image is None:
+            store.delete("avatar:" + nick.lower())
+            prof = self.save_profile(nick, av=0)
+            return self.send_json(200, {"ok": True, **prof})
+        if not isinstance(image, str) or len(image) > MAX_AVATAR or not AVATAR_RE.match(image):
+            return self.send_json(400, {"error": "zdjęcie jest za duże albo w złym formacie"})
+        if too_many("avatar:" + nick.lower(), 20, 3600):
+            return self.send_json(429, {"error": "za dużo zmian zdjęcia — spróbuj za godzinę"})
+        record("avatar:" + nick.lower())
+        store.set("avatar:" + nick.lower(), image)
+        prof = self.save_profile(nick, av=int(time.time() * 1000))
+        self.send_json(200, {"ok": True, **prof})
+
+    def handle_password(self, data):
+        nick = self.need_login()
+        if not nick:
+            return
+        old = str(data.get("old") or "")
+        new = str(data.get("new") or "")
+        if too_many("pw:" + nick.lower(), 10, 900):
+            return self.send_json(429, {"error": "za dużo prób — odczekaj 15 minut"})
+        if not MIN_PASSWORD <= len(new) <= MAX_PASSWORD:
+            return self.send_json(400, {"error": f"nowe hasło musi mieć co najmniej {MIN_PASSWORD} znaków"})
+        if not check_login(nick, old):
+            record("pw:" + nick.lower())
+            return self.send_json(403, {"error": "obecne hasło jest nieprawidłowe"})
+        acct = get_account(nick)
+        salt, digest = hash_password(new)
+        store.set("acct:" + nick.lower(), json.dumps(dict(acct, salt=salt, hash=digest)))
         self.send_json(200, {"ok": True})
 
     # --- reakcje, edycja, usuwanie, „pisze…”
