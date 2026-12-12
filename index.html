@@ -145,6 +145,36 @@
 
   /* lobby */
   .lobby { margin: auto; width: min(580px, 94vw); padding: 28px 0; max-height: 100%; overflow-y: auto; }
+  .lobby-grid { display: flex; flex-direction: column; }
+  .lobby .side { display: contents; }
+  #installCard { order: -1; }
+  .card h2 .count { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2);
+                    color: var(--text); font-size: 11px; letter-spacing: 0; vertical-align: 1px; }
+  .card h2 .count:empty { display: none; }
+  .card h2 .count.on { color: var(--online); background: rgba(52,211,153,.1); }
+  @media (min-width: 700px) {
+    .lobby { width: min(1320px, 96vw); margin: 0 auto; align-self: stretch; max-height: none; padding: 22px 0;
+             display: flex; flex-direction: column; overflow: hidden; }
+    .lobby .top { flex: none; margin: 0 4px 16px; }
+    .lobby-grid { flex: 1; min-height: 0; display: grid; gap: 16px;
+                  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .lobby-grid .card { margin: 0; }
+    #roomsCard, #friendsCard { display: flex; flex-direction: column; min-height: 0; }
+    #roomList, #friendList { flex: 1; min-height: 0; overflow-y: auto; margin-left: -12px; margin-right: -12px; padding: 0 12px; }
+    #roomList li, #friendList li { margin: 0; }
+    .lobby .side { grid-column: 1 / -1; display: flex; gap: 16px; flex-wrap: wrap; }
+    .lobby .side > .card { flex: 1 1 280px; }
+    #installCard { flex-basis: 100% !important; order: 0; }
+  }
+  @media (min-width: 1040px) {
+    .lobby-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(300px, .78fr); grid-template-rows: minmax(0, 1fr); }
+    .lobby .side { grid-column: auto; flex-direction: column; flex-wrap: nowrap; min-height: 0; overflow-y: auto; }
+    .lobby .side > .card { flex: none; }
+    .side .row-form input, .side .row-form button { flex: 1 1 100%; }
+    #installCard { flex-wrap: wrap; }
+    #installCard .t { flex-basis: calc(100% - 110px); }
+    #installBtn { flex: 1; }
+  }
   .lobby .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 4px 20px; flex-wrap: wrap; }
   .lobby .hello { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 10px; }
   .lobby .hello b { color: var(--text); }
@@ -162,6 +192,9 @@
   .list li:hover { background: var(--surface-2); }
   .list .name { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .list .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .list .info .name { flex: none; }
+  .list .info .meta { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; }
   .list .meta.on { color: var(--online); }
   .list .empty { cursor: default; color: var(--dim); font-size: 14px; }
   .list .empty:hover { background: none; }
@@ -338,7 +371,7 @@
     #composeBar { margin: 0 10px 2px; }
     .actions { top: -38px; }
     .brand b { font-size: 21px; }
-    .list .meta { display: none; }
+    .list li > .meta { display: none; }
     .card { padding: 18px 16px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -368,19 +401,14 @@
     <span class="hello"><button type="button" class="me-btn" id="meBtn" title="Mój profil"><span id="meAvatar"></span><span id="meNick"></span></button>
       <button type="button" class="ghost" id="logoutBtn">Wyloguj</button></span>
   </div>
-  <div class="card glass" id="installCard" hidden>
-    <img src="/icon-192.png" alt="">
-    <div class="t"><b>Messaggio na ekranie głównym</b><p id="installHint">Otwieraj Messaggio jak zwykłą aplikację — jednym dotknięciem.</p></div>
-    <button type="button" class="small" id="installBtn">📲 Zainstaluj</button>
-    <button type="button" class="ghost" id="installClose" title="Nie teraz" aria-label="Nie teraz">✕</button>
-  </div>
-  <div class="card glass">
-    <h2>Twoje pokoje</h2>
+  <div class="lobby-grid">
+  <div class="card glass" id="roomsCard">
+    <h2>Twoje pokoje <span class="count" id="roomCount"></span></h2>
     <p class="err" id="lobbyMsg" role="alert"></p>
     <ul class="list" id="roomList"></ul>
   </div>
-  <div class="card glass">
-    <h2>Znajomi</h2>
+  <div class="card glass" id="friendsCard">
+    <h2>Znajomi <span class="count" id="friendCount"></span><span class="count on" id="onlineCount"></span></h2>
     <ul class="list" id="requestList"></ul>
     <ul class="list" id="friendList"></ul>
     <form class="row-form" id="friendForm">
@@ -388,6 +416,13 @@
       <button>Zaproś</button>
     </form>
     <p class="err" id="friendErr" role="alert"></p>
+  </div>
+  <div class="side">
+  <div class="card glass" id="installCard" hidden>
+    <img src="/icon-192.png" alt="">
+    <div class="t"><b>Messaggio na ekranie głównym</b><p id="installHint">Otwieraj Messaggio jak zwykłą aplikację — jednym dotknięciem.</p></div>
+    <button type="button" class="small" id="installBtn">📲 Zainstaluj</button>
+    <button type="button" class="ghost" id="installClose" title="Nie teraz" aria-label="Nie teraz">✕</button>
   </div>
   <form class="card glass" id="joinForm">
     <h2>Dołącz kodem</h2>
@@ -408,6 +443,8 @@
     </div>
     <p class="err" id="createErr" role="alert"></p>
   </form>
+  </div>
+  </div>
 </div>
 
 <div class="app" id="app">
@@ -741,13 +778,18 @@ function chatButton(open) {
 }
 
 function renderLobby() {
+  $("roomCount").textContent = rooms.length || "";
+  $("friendCount").textContent = friends.length || "";
+  const online = friends.filter(f => f.online).length;
+  $("onlineCount").textContent = online ? `● ${online} online` : "";
   const roomItems = rooms.map(r => {
     const li = el("li");
     const n = unread(r.id, r);
     const hash = el("span", "hash", "#"); hash.style.color = themeAccent(r.color);
-    li.append(hash, el("span", "name", r.name));
+    const info = el("span", "info");
+    info.append(el("span", "name", r.name), el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : "")));
+    li.append(hash, info);
     if (n) li.append(badge(n));
-    li.append(el("span", "meta", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : "")));
     const btn = el("button", "ghost danger", r.owner === me ? "Usuń" : "Opuść");
     btn.type = "button";
     btn.onclick = e => { e.stopPropagation(); leaveRoom(r); };
