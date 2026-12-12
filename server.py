@@ -19,6 +19,7 @@ Uruchom:  python3 server.py  [port]
 Otwórz:   http://localhost:8000
 """
 import base64
+import binascii
 import fnmatch
 import hashlib
 import hmac
@@ -33,6 +34,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -44,7 +46,12 @@ except ImportError:          # bez biblioteki czat działa, tylko bez opisów zd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HISTORY_LIMIT = 200            # wiadomości na pokój (w pamięci i w bazie)
-IMAGES_IN_MEMORY = 10          # ile ostatnich zdjęć na pokój trzymać w pamięci
+IMAGES_IN_MEMORY = 10          # (stare wiadomości ze zdjęciem w treści — sprzed trwałych mediów)
+MEDIA_CHUNK = 900_000          # zdjęcia/nagrania zapisujemy w bazie w kawałkach (limit żądania Upstash)
+MEDIA_BUDGET = int(os.environ.get("MESSAGGIO_MEDIA_MB", "140")) * 1_000_000   # ile miejsca w bazie na media
+MEDIA_TTL = 120 * 24 * 3600    # zabezpieczenie: po 120 dniach media znikają same
+MEDIA_CACHE = 40_000_000       # ile mediów trzymać w pamięci serwera (bajty)
+MEDIA_ID_RE = re.compile(r"^[a-f0-9]{16}$")
 MAX_BODY = 2_200_000           # maks. rozmiar żądania (zdjęcie / nagranie)
 MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
 IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
@@ -237,7 +244,7 @@ class CachedStore:
         self.cache = {}
         self.lock = threading.Lock()
 
-    NO_CACHE = ("sess:", "hist")
+    NO_CACHE = ("sess:", "hist", "media:")
 
     def get(self, key):
         if key.startswith(self.NO_CACHE):
@@ -697,22 +704,28 @@ def valid_reaction(e):
     return all(ord(c) >= 0x2000 or c in "\u00a9\u00ae" for c in e)
 
 
+def inline_media(m, k):
+    v = m.get(k)
+    return isinstance(v, str) and v.startswith("data:")
+
+
 def without_image(event):
-    """Kopia bez zdjęcia i nagrania (te są tylko w pamięci serwera)."""
-    copy = {k: v for k, v in event.items() if k not in ("image", "audio")}
-    if "image" in event:
+    """Kopia bez zdjęć/nagrań wklejonych w treść (te były tylko w pamięci serwera).
+    Media zapisane w bazie (adres /media/...) zostają."""
+    copy = {k: v for k, v in event.items() if not (k in ("image", "audio") and inline_media(event, k))}
+    if inline_media(event, "image"):
         copy["image_gone"] = True
-    if "audio" in event:
+    if inline_media(event, "audio"):
         copy["audio_gone"] = True
     return copy
 
 
 def public_update(m):
-    """Wiadomość do odświeżenia u innych — bez ponownego wysyłania zdjęcia."""
-    upd = {k: v for k, v in m.items() if k not in ("image", "audio")}
-    if "image" in m:
+    """Wiadomość do odświeżenia u innych — bez ponownego wysyłania zdjęcia w treści."""
+    upd = {k: v for k, v in m.items() if not (k in ("image", "audio") and inline_media(m, k))}
+    if inline_media(m, "image"):
         upd["image_live"] = True
-    if "audio" in m:
+    if inline_media(m, "audio"):
         upd["audio_live"] = True
     return upd
 
@@ -788,6 +801,7 @@ def drop_history(rid):
         dirty.discard(rid)
     store.delete("hist2:" + rid)
     store.delete("hist:" + rid)
+    threading.Thread(target=media_delete_room, args=(rid,), daemon=True).start()
 
 
 def describe_image(data_url):
@@ -829,8 +843,8 @@ def describe_image(data_url):
     return text or None
 
 
-def describe_later(rid, event):
-    desc = describe_image(event["image"])
+def describe_later(rid, event, image_data):
+    desc = describe_image(image_data)
     if desc:
         with hist_lock:
             n, m = find_message(rid, event["id"])
@@ -839,21 +853,179 @@ def describe_later(rid, event):
         mark_dirty(rid)
 
 
-def post_message(room, event):
+# ---------------------------------------------------------------- zdjęcia i nagrania w bazie
+# Każde zdjęcie/nagranie leży w bazie jako data-URL pocięty na kawałki "media:<id>:<n>".
+# Spis "media:index" pilnuje, żeby media nie zajęły więcej niż MEDIA_BUDGET —
+# najstarsze są wtedy usuwane (w czacie pokazują się jako „wygasło”).
+
+media_lock = threading.Lock()
+media_index = None              # lista [id, rozmiar, kawałki, pokój] od najstarszych
+media_cache = OrderedDict()     # id -> (typ, bajty), ostatnio używane na końcu
+media_cache_size = 0
+
+
+def media_url(rid, mid):
+    return f"/media/{rid}/{mid}"
+
+
+def media_id_of(m):
+    """Id medium wiadomości (gdy zdjęcie/nagranie jest w bazie), inaczej None."""
+    for k in ("image", "audio"):
+        v = m.get(k)
+        if isinstance(v, str) and v.startswith("/media/"):
+            return v.rsplit("/", 1)[-1]
+    return None
+
+
+def parse_data_url(data_url):
+    head, _, b64 = data_url.partition(",")
+    mime = head[5:].split(";")[0].strip().lower()
+    return mime, base64.b64decode(b64)
+
+
+def _media_load_index():
+    global media_index
+    if media_index is None:
+        try:
+            raw = store.get("media:index")
+            media_index = [e for e in json.loads(raw) if isinstance(e, list) and len(e) == 4] if raw else []
+        except (StoreError, ValueError) as e:
+            print("Nie wczytano spisu mediów:", e, file=sys.stderr)
+            return False
+    return True
+
+
+def _media_save_index():
+    try:
+        store.set("media:index", json.dumps(media_index, separators=(",", ":")))
+    except StoreError as e:
+        print("Nie zapisano spisu mediów:", e, file=sys.stderr)
+
+
+def _cache_put(mid, mime, data):
+    global media_cache_size
+    if len(data) > MEDIA_CACHE // 4:
+        return
+    if mid in media_cache:
+        media_cache_size -= len(media_cache.pop(mid)[1])
+    media_cache[mid] = (mime, data)
+    media_cache_size += len(data)
+    while media_cache_size > MEDIA_CACHE and media_cache:
+        _, (_, old) = media_cache.popitem(last=False)
+        media_cache_size -= len(old)
+
+
+def _cache_drop(mid):
+    global media_cache_size
+    if mid in media_cache:
+        media_cache_size -= len(media_cache.pop(mid)[1])
+
+
+def _media_delete_keys(entries):
+    for mid, _, parts, _ in entries:
+        for n in range(parts):
+            try:
+                store.delete(f"media:{mid}:{n}")
+            except StoreError as e:
+                print("Nie usunięto medium:", e, file=sys.stderr)
+
+
+def media_save(rid, mid, data_url):
+    """Zapisuje medium w pamięci i w bazie. Zwraca adres do wiadomości."""
+    mime, data = parse_data_url(data_url)
+    with media_lock:
+        _cache_put(mid, mime, data)
+    parts = [data_url[i:i + MEDIA_CHUNK] for i in range(0, len(data_url), MEDIA_CHUNK)]
+    try:
+        for n, part in enumerate(parts):
+            store.set(f"media:{mid}:{n}", part, ttl=MEDIA_TTL)
+    except StoreError as e:
+        # zostaje tylko w pamięci serwera — zniknie przy restarcie
+        print("Nie zapisano medium w bazie:", e, file=sys.stderr)
+        return media_url(rid, mid)
+    evicted = []
+    with media_lock:
+        if _media_load_index():
+            media_index.append([mid, len(data_url), len(parts), rid])
+            total = sum(e[1] for e in media_index)
+            while total > MEDIA_BUDGET and len(media_index) > 1:
+                old = media_index.pop(0)
+                total -= old[1]
+                evicted.append(old)
+                _cache_drop(old[0])
+            _media_save_index()
+    _media_delete_keys(evicted)
+    return media_url(rid, mid)
+
+
+def media_get(mid):
+    """(typ, bajty) albo None, gdy medium wygasło."""
+    with media_lock:
+        hit = media_cache.get(mid)
+        if hit:
+            media_cache.move_to_end(mid)
+            return hit
+    chunks = []
+    for n in range(8):
+        part = store.get(f"media:{mid}:{n}")
+        if not part:
+            break
+        chunks.append(part)
+        if len(part) < MEDIA_CHUNK:
+            break
+    if not chunks:
+        return None
+    try:
+        mime, data = parse_data_url("".join(chunks))
+    except (ValueError, binascii.Error):
+        return None
+    with media_lock:
+        _cache_put(mid, mime, data)
+    return mime, data
+
+
+def media_delete(mids):
+    """Usuwa media (np. po usunięciu wiadomości albo pokoju)."""
+    mids = {m for m in mids if m}
+    if not mids:
+        return
+    with media_lock:
+        gone = []
+        if _media_load_index():
+            gone = [e for e in media_index if e[0] in mids]
+            if gone:
+                media_index[:] = [e for e in media_index if e[0] not in mids]
+                _media_save_index()
+        for mid in mids:
+            _cache_drop(mid)
+    known = {e[0] for e in gone}
+    _media_delete_keys(gone + [[mid, 0, 3, ""] for mid in mids - known])
+
+
+def media_delete_room(rid):
+    with media_lock:
+        mids = [e[0] for e in media_index or [] if e[3] == rid] if _media_load_index() else []
+    media_delete(mids)
+
+
+def post_message(room, event, image_data=None):
     rid = room["id"]
     ensure_history([rid])
     with hist_lock:
         msgs = history.setdefault(rid, [])
         msgs.append(event)
+        dropped = [media_id_of(m) for m in msgs[:-HISTORY_LIMIT]]
         del msgs[:-HISTORY_LIMIT]
         # starsze zdjęcia wypadają z pamięci; zostaje opis (gdy już jest)
-        with_images = [n for n, m in enumerate(msgs) if "image" in m or "audio" in m]
+        with_images = [n for n, m in enumerate(msgs) if inline_media(m, "image") or inline_media(m, "audio")]
         for n in with_images[:-IMAGES_IN_MEMORY]:
             msgs[n] = without_image(msgs[n])
     send_to({m for m in room["members"] if visible_to(event, m)}, event)
     mark_dirty(rid)
-    if event.get("image") and ai_client is not None:
-        threading.Thread(target=describe_later, args=(rid, event), daemon=True).start()
+    if any(dropped):
+        threading.Thread(target=media_delete, args=(dropped,), daemon=True).start()
+    if image_data and ai_client is not None:
+        threading.Thread(target=describe_later, args=(rid, event, image_data), daemon=True).start()
 
 
 def send_update(room, m):
@@ -1009,6 +1181,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.handle_profile_get(qs)
             elif url.path == "/avatar":
                 self.handle_avatar(qs)
+            elif url.path.startswith("/media/"):
+                self.handle_media(url.path)
             elif url.path in STATIC:
                 self.send_static(*STATIC[url.path])
             elif url.path == "/events":
@@ -1361,22 +1535,79 @@ class Handler(BaseHTTPRequestHandler):
                     to = orig["nick"] if orig["nick"] != nick else orig["to"]
         event = {"type": "message", "id": secrets.token_hex(8), "room": rid,
                  "nick": nick, "text": text, "ts": time.time()}
+        if image or audio:
+            if too_many("media:" + nick.lower(), 40, 600):
+                return self.send_json(429, {"error": "za dużo zdjęć i nagrań naraz — odczekaj chwilę"})
+            record("media:" + nick.lower())
         if to:
             event["to"] = to
         if reply:
             event["reply"] = reply
         if image:
-            event["image"] = image
+            event["image"] = media_save(rid, event["id"], image)
         if audio:
-            event["audio"] = audio
+            event["audio"] = media_save(rid, event["id"], audio)
             event["duration"] = round(duration, 1)
         if special:
             event.update(special)
         mentions = [m for m in find_mentions(text, room, nick) if visible_to(event, m)]
         if mentions:
             event["mentions"] = mentions
-        post_message(room, event)
+        post_message(room, event, image_data=image)
         self.send_json(200, {"ok": True})
+
+    def handle_media(self, path):
+        """GET /media/<pokój>/<id> — zdjęcie albo nagranie (z obsługą Range dla Safari)."""
+        nick = self.need_login()
+        if not nick:
+            return
+        parts = path.split("/")
+        if len(parts) != 4:
+            return self.send_json(404, {"error": "not found"})
+        rid, mid = norm_id(parts[2]), parts[3]
+        room = get_room(rid)
+        if not MEDIA_ID_RE.match(mid) or not can_access(room, nick):
+            return self.send_json(404, {"error": "not found"})
+        ensure_history([rid])
+        with hist_lock:
+            _, m = find_message(rid, mid)
+        if m is None or m.get("deleted") or not visible_to(m, nick) or media_id_of(m) != mid:
+            return self.send_json(404, {"error": "not found"})
+        got = media_get(mid)
+        if not got:
+            return self.send_json(404, {"error": "wygasło"})
+        mime, data = got
+        if not re.match(r"^(image/(jpeg|png|webp|gif)|audio/[\w.+-]+)$", mime):
+            return self.send_json(404, {"error": "not found"})
+        size, start, end = len(data), 0, len(data) - 1
+        rng = re.match(r"^bytes=(\d*)-(\d*)$", self.headers.get("Range", "").strip())
+        partial = bool(rng and (rng.group(1) or rng.group(2)))
+        if partial:
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start >= size or start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        body = data[start:end + 1]
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        if partial:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Cache-Control", "private, max-age=2592000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     # --- profil
 
@@ -1749,12 +1980,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         nick, room, mid = target
         touched = []
+        media_gone = None
         with hist_lock:
             n, m = find_message(room["id"], mid)
             moderator = is_admin(nick) and not room["dm"]
             if m is None or (m.get("nick") != nick and not moderator):
                 m = None
             else:
+                media_gone = media_id_of(m)
                 by_admin = m.get("nick") != nick
                 m = {k: m[k] for k in ("type", "id", "room", "nick", "ts", "to") if k in m}
                 if by_admin:
@@ -1768,6 +2001,8 @@ class Handler(BaseHTTPRequestHandler):
                         touched.append(msgs[j])
         if m is None:
             return self.send_json(404, {"error": "nie możesz usunąć tej wiadomości"})
+        if media_gone:
+            threading.Thread(target=media_delete, args=([media_gone],), daemon=True).start()
         mark_dirty(room["id"])
         for x in [m] + touched:
             send_update(room, x)

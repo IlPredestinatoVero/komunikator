@@ -383,6 +383,7 @@
     .msg.mine .item::after { left: auto; right: 100%; }
   }
   .item.open .actions { display: flex; }
+  .actions.below { top: auto !important; bottom: -40px; transform: none !important; }
   .item.open .bub { outline: 1px solid rgba(167,139,250,.5); outline-offset: 2px; }
   .item.flash .bub { animation: flash 1.4s; }
   @keyframes flash { 30% { box-shadow: 0 0 0 3px var(--pink), 0 0 26px var(--pink); } }
@@ -1518,9 +1519,14 @@ function makeBubble(m, mine) {
     if (m.text) { const t = el("span", "txt"); appendWithMentions(t, m.text); bubble.appendChild(t); }
     return bubble;
   }
-  if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
+  if (m.image && (/^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image) || /^\/media\/[\w~]+\/[a-f0-9]+$/.test(m.image))) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
+    img.decoding = "async";
+    img.onerror = () => {      // zdjęcie wygasło (np. zabrakło miejsca w bazie)
+      bubble.classList.remove("photo");
+      img.replaceWith(el("span", "gone", "📷 " + (m.desc || "Zdjęcie nie jest już dostępne")));
+    };
     img.src = m.image;
     img.alt = m.desc || "Zdjęcie od " + m.nick;
     img.onload = () => { const log = $("log"); if (log.scrollHeight - log.scrollTop - log.clientHeight < 400) log.scrollTop = log.scrollHeight; };
@@ -1575,6 +1581,7 @@ function makeActions(m, mine) {
       return b;
     }), more);
     bar.classList.add("picking");
+    fitActions(bar.parentElement);
   });
   btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
   const editable = !(m.poll || m.dice || m.coin || m.game);
@@ -1603,6 +1610,23 @@ function fillItem(item, m) {
 function openItem(item) {
   closeItems();
   item.classList.add("open");
+  fitActions(item);
+}
+// pasek akcji/reakcji przy krótkim dymku potrafi wyjść poza ekran — przesuń go do środka
+function fitActions(item) {
+  const bar = item && item.querySelector(":scope > .actions");
+  if (!bar) return;
+  bar.style.translate = ""; bar.classList.remove("below");
+  const r = bar.getBoundingClientRect();
+  if (!r.width) return;
+  const box = $("log").getBoundingClientRect();
+  const minL = Math.max(box.left, 0) + 6, maxR = Math.min(box.right, document.documentElement.clientWidth) - 6;
+  let dx = 0;
+  if (r.width > maxR - minL) dx = minL - r.left;
+  else if (r.left < minL) dx = minL - r.left;
+  else if (r.right > maxR) dx = maxR - r.right;
+  if (dx) bar.style.translate = Math.round(dx) + "px 0";
+  if (r.top < box.top + 4) bar.classList.add("below");     // pierwsza wiadomość na górze
 }
 function closeItems() {
   document.querySelectorAll(".item.open").forEach(x => x.classList.remove("open"));
@@ -2586,6 +2610,7 @@ function waveBars(seed, n = 28) {
 }
 const voiceUrls = new Map();
 function voiceUrl(m) {
+  if (m.audio.startsWith("/media/")) return m.audio;     // nagranie zapisane na serwerze
   const key = m.id + ":" + m.audio.length;
   if (voiceUrls.has(key)) return voiceUrls.get(key);
   let url = m.audio;
@@ -2633,6 +2658,15 @@ function renderVoice(bubble, m) {
     } else { audio.pause(); btn.textContent = "▶"; }
   };
   audio.onpause = () => { btn.textContent = "▶"; };
+  audio.onerror = () => {
+    if (!audio.src) return;
+    if (playing === audio) playing = null;
+    // sprawdź, czy nagranie wygasło, czy to tylko przeglądarka nie umie go odtworzyć
+    fetch(m.audio, { method: "GET", headers: { Range: "bytes=0-0" } }).then(r => {
+      if (r.status === 404) bubble.replaceChildren(el("span", "gone", `🎤 Wiadomość głosowa (${fmtDur(dur)}) — wygasła`));
+      else toast("Nie udało się odtworzyć nagrania w tej przeglądarce");
+    }).catch(() => toast("Nie udało się odtworzyć nagrania"));
+  };
   wave.onclick = e => {
     e.stopPropagation();
     const total = audio.duration && isFinite(audio.duration) ? audio.duration : dur;
