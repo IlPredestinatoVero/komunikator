@@ -590,6 +590,13 @@ def recent_from_others(rid, nick, limit=50):
             if visible_to(m, nick) and m.get("nick") != nick and not m.get("deleted")][-limit:]
 
 
+def valid_reaction(e):
+    """Reakcją może być dowolna emotka (krótki ciąg znaków spoza zwykłego tekstu)."""
+    if not isinstance(e, str) or not 1 <= len(e) <= 16:
+        return False
+    return all(ord(c) >= 0x2000 or c in "\u00a9\u00ae" for c in e)
+
+
 def without_image(event):
     copy = {k: v for k, v in event.items() if k != "image"}
     if "image" in event:
@@ -1460,12 +1467,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         nick, room, mid = target
         emoji = data.get("emoji")
-        if emoji not in REACTIONS:
+        if not valid_reaction(emoji):
             return self.send_json(400, {"error": "nieznana reakcja"})
+        too_many_kinds = False
         with hist_lock:
             n, m = find_message(room["id"], mid)
             if m is None or m.get("deleted") or not visible_to(m, nick):
                 m = None
+            elif emoji not in m.get("reactions", {}) and len(m.get("reactions", {})) >= 20:
+                too_many_kinds = True
             else:
                 reactions = {k: list(v) for k, v in m.get("reactions", {}).items()}
                 users = reactions.setdefault(emoji, [])
@@ -1478,6 +1488,8 @@ class Handler(BaseHTTPRequestHandler):
                 if reactions:
                     m["reactions"] = reactions
                 history[room["id"]][n] = m
+        if too_many_kinds:
+            return self.send_json(400, {"error": "za dużo różnych reakcji pod tą wiadomością"})
         if m is None:
             return self.send_json(404, {"error": "nie ma takiej wiadomości"})
         mark_dirty(room["id"])

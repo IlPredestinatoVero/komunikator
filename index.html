@@ -381,13 +381,24 @@
              box-shadow: 0 0 20px color-mix(in srgb, var(--rb) 45%, transparent); }
   #to { max-width: 180px; height: 46px; border-radius: 14px; }
   #to.private { border-color: rgba(240,171,252,.7); color: var(--pink); font-weight: 600; box-shadow: 0 0 12px rgba(240,171,252,.2); }
-  #emojiPanel { position: absolute; bottom: 78px; left: 24px; background: rgba(19,19,31,.92); border: 1px solid var(--line-2);
-                border-radius: 18px; padding: 10px; display: none; grid-template-columns: repeat(8, 42px); gap: 2px;
-                box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 30px rgba(124,58,237,.2); z-index: 5; max-width: calc(100vw - 24px);
-                backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
-  #emojiPanel.open { display: grid; animation: pop .2s ease-out; }
-  #emojiPanel button { background: none; box-shadow: none; font-size: 24px; padding: 4px; border-radius: 10px; height: 42px; }
-  #emojiPanel button:hover { background: var(--surface-2); }
+  #emojiPanel { position: absolute; bottom: 78px; left: 24px; width: 380px; height: 380px; max-height: calc(100% - 100px);
+                background: rgba(19,19,31,.96); border: 1px solid var(--line-2); border-radius: 18px; padding: 8px;
+                display: none; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 30px rgba(124,58,237,.2);
+                z-index: 5; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  #emojiPanel.open { display: flex; animation: pop .2s ease-out; }
+  #emojiPanel button { background: none; box-shadow: none; padding: 0; color: var(--text); }
+  #emojiPanel button:hover { background: var(--surface-2); filter: none; }
+  .emoji-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 0 0 6px; border-bottom: 1px solid var(--line); flex: none; scrollbar-width: none; }
+  .emoji-tabs::-webkit-scrollbar { display: none; }
+  .emoji-tabs button { font-size: 19px; width: 36px; height: 34px; border-radius: 10px; opacity: .55; flex: none; }
+  .emoji-tabs button.sel { opacity: 1; background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--pink); }
+  .emoji-mode { font-size: 12px; color: var(--pink); font-weight: 600; padding: 6px 4px 0; }
+  .emoji-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; padding: 0 2px 4px; }
+  .emoji-sec h5 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 4px 4px; font-size: 11px; font-weight: 600;
+                  text-transform: uppercase; letter-spacing: .1em; color: var(--muted); background: rgba(19,19,31,.97); }
+  .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+  .emoji-grid button { font-size: 25px; height: 42px; border-radius: 10px; transition: transform .1s; }
+  .emoji-grid button:hover { transform: scale(1.18); }
   #viewer { position: fixed; inset: 0; background: rgba(5,5,12,.9); display: none; align-items: center; justify-content: center;
             z-index: 10; cursor: zoom-out; backdrop-filter: blur(6px); }
   #viewer.open { display: flex; }
@@ -412,7 +423,7 @@
     #to.private { background: rgba(240,171,252,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0abfc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / 19px no-repeat; }
     #sendBtn { padding: 0 16px; }
     button.icon { width: 38px; }
-    #emojiPanel { grid-template-columns: repeat(7, 42px); left: 10px; }
+    #emojiPanel { left: 8px; right: 8px; width: auto; height: 340px; bottom: 70px; }
     #typing { padding: 0 14px; }
     #composeBar { margin: 0 10px 2px; }
     .actions { top: -38px; }
@@ -551,10 +562,6 @@ let es = null, opens = 0;
 let loading = false, buffered = [], shown = new Set();
 let lastRead = {};
 let lastGroup = null, lastDay = null;
-
-const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
-               "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
-               "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
 
 /* ---------- kolory pokoi ---------- */
 const ROOM_THEMES = {
@@ -1188,12 +1195,15 @@ function makeActions(m, mine) {
     bar.appendChild(b);
   };
   btn("😊", "Reakcja", () => {
+    const more = el("button", "", "➕");
+    more.type = "button"; more.title = "Więcej emotek"; more.setAttribute("aria-label", "Więcej emotek");
+    more.onclick = e => { e.stopPropagation(); closeItems(); openEmoji({ react: m }); };
     bar.replaceChildren(...REACTIONS.map(emoji => {
       const b = el("button", "", emoji);
       b.type = "button"; b.title = emoji;
       b.onclick = e => { e.stopPropagation(); react(m, emoji); closeItems(); };
       return b;
-    }));
+    }), more);
     bar.classList.add("picking");
   });
   btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
@@ -1466,29 +1476,100 @@ $("send").onsubmit = async e => {
   }
   if (!text) return;
   $("text").value = "";
-  $("emojiPanel").classList.remove("open");
+  closeEmoji();
   if (!await post({ text })) $("text").value = text;
 };
 
 /* ---------- emotki ---------- */
-$("emojiPanel").replaceChildren(...EMOJI.map(em => {
-  const b = el("button", "", em);
-  b.type = "button";
-  b.onclick = () => {
-    const t = $("text"), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
-    t.value = t.value.slice(0, s) + em + t.value.slice(en);
-    t.focus();
-    t.selectionStart = t.selectionEnd = s + em.length;
+const EMOJI_CATS = [
+  ["😀", "Buźki", "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊"],
+  ["👋", "Gesty i ludzie", "👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦵 🦶 👂 👃 🧠 👀 👁️ 👅 👄 💋 👶 🧒 👦 👧 🧑 👱 👨 🧔 👩 🧓 👴 👵 🙋 🙆 🙅 🤷 🤦 🙇 💁 🙎 🙍 💆 💇 🚶 🏃 💃 🕺 👯 🧘 🛀 👫 👭 👬 💏 💑 👪 🤰 👮 🕵️ 💂 👷 🤴 👸 🧙 🧚 🧛 🧜 🧝 🦸 🦹 🎅 🤶"],
+  ["❤️", "Serca i symbole", "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 💯 💢 💥 💫 💦 💨 💬 💭 💤 ✨ ⭐ 🌟 ⚡ 🔥 🌈 ✅ ❌ ❗ ❓ ‼️ ⁉️ ⚠️ 🚫 ⛔ ♻️ ✔️ ➕ ➖ ➗ ✖️ 💲 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🔺 🔻 🔶 🔷 ▶️ ⏸️ ⏹️ ⏭️ ⏮️ 🔀 🔁 🆗 🆒 🆕 🆓 🆙 🆘 🔝 🔜 🎵 🎶 ☮️ ☯️ ♾️ 🔔 🔕 📢 📣 🏧 🚾 ♿ 🅿️ 🔞 📵"],
+  ["🐶", "Zwierzęta i natura", "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🕷️ 🐢 🐍 🦎 🐙 🦑 🦐 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🐘 🦛 🦏 🐪 🦒 🦘 🐄 🐎 🐖 🐑 🐐 🦌 🐕 🐈 🐓 🦃 🦚 🦜 🦢 🦩 🐇 🦝 🦨 🦡 🦦 🦥 🐁 🐿️ 🦔 🌵 🎄 🌲 🌳 🌴 🌱 🌿 ☘️ 🍀 🍁 🍂 🍃 🍄 🌷 🌹 🥀 🌺 🌸 🌼 🌻 🌞 🌝 🌚 🌙 🌎 🪐 ☄️ 🌪️ ☀️ ⛅ ☁️ 🌧️ ⛈️ 🌩️ ❄️ ☃️ ⛄ 🌊 💧"],
+  ["🍕", "Jedzenie i picie", "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🌽 🥕 🧄 🧅 🥔 🍠 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🥙 🧆 🌮 🌯 🥗 🥘 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍘 🍥 🥠 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 ☕ 🍵 🧃 🥤 🧋 🍶 🍺 🍻 🥂 🍷 🥃 🍸 🍹 🧉 🍾 🧊"],
+  ["⚽", "Sport i zabawa", "⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🏓 🏸 🏒 🏑 🥍 🏏 🥅 ⛳ 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🏋️ 🤸 ⛹️ 🤺 🤾 🏌️ 🏇 🧗 🚴 🚵 🏊 🤽 🚣 🏄 🏆 🥇 🥈 🥉 🏅 🎖️ 🎟️ 🎪 🤹 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🪕 🎻 🎲 ♟️ 🎯 🎳 🎮 🕹️ 🧩 🎰 🎉 🎊 🎈 🎁 🎀 🪅 🎃 🎆 🎇 🧨"],
+  ["🚗", "Podróże i miejsca", "🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🏍️ 🛵 🚲 🛴 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚃 🚋 🚝 🚄 🚅 🚈 🚂 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🛩️ 💺 🚁 🚀 🛸 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ ⛽ 🚧 🚦 🗺️ 🗿 🗽 🗼 🏰 🏯 🏟️ 🎡 🎢 🎠 ⛲ ⛱️ 🏖️ 🏝️ 🏜️ 🌋 ⛰️ 🏔️ 🗻 🏕️ ⛺ 🏠 🏡 🏘️ 🏢 🏬 🏥 🏦 🏨 🏪 🏫 💒 🏛️ ⛪ 🕌 🕍 🌅 🌄 🌠 🌇 🌆 🏙️ 🌃 🌌 🌉 🌁"],
+  ["💡", "Przedmioty", "⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💽 💾 💿 📀 📷 📸 📹 🎥 📞 ☎️ 📺 📻 🎙️ ⏰ ⏳ ⌛ 📡 🔋 🔌 💡 🔦 🕯️ 💸 💵 💶 💷 💰 💳 💎 ⚖️ 🔧 🔨 🛠️ ⛏️ 🔩 ⚙️ 🧱 💣 🔪 🗡️ ⚔️ 🛡️ 🔮 🧿 💈 💊 💉 🩹 🧬 🦠 🧪 🌡️ 🧹 🧺 🧻 🚽 🛁 🧼 🧽 🔑 🗝️ 🚪 🛋️ 🛏️ 🧸 🖼️ 🛍️ 🛒 ✉️ 📩 📨 📦 📫 📮 📜 📄 📊 📈 📉 📅 📆 🗓️ 📋 📁 📂 📰 📓 📔 📒 📕 📗 📘 📙 📚 📖 🔖 🔗 📎 📐 📏 📌 📍 ✂️ 🖊️ 🖋️ ✒️ 🖌️ 🖍️ 📝 ✏️ 🔍 🔎 🔏 🔐 🔒 🔓"],
+  ["🏁", "Flagi", "🇵🇱 🇮🇹 🇭🇷 🇪🇸 🇬🇷 🇵🇹 🇫🇷 🇩🇪 🇬🇧 🇺🇸 🇺🇦 🇨🇿 🇸🇰 🇦🇹 🇳🇱 🇧🇪 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇹🇷 🇯🇵 🇰🇷 🇨🇳 🇧🇷 🇦🇷 🇲🇽 🇨🇦 🇦🇺 🇪🇺 🏳️ 🏴 🏁 🚩 🏳️‍🌈 🏴‍☠️"],
+].map(([icon, name, list]) => [icon, name, list.split(" ")]);
+
+let emojiMode = null;        // null = wstawianie do wiadomości, { react: wiadomość } = wybór reakcji
+const recentEmoji = () => { try { return JSON.parse(localStorage.getItem("messaggio-emoji-recent")) || []; } catch { return []; } };
+function noteEmoji(e) {
+  try { localStorage.setItem("messaggio-emoji-recent", JSON.stringify([e, ...recentEmoji().filter(x => x !== e)].slice(0, 32))); } catch {}
+}
+function fillEmojiGrid(grid, list) {
+  grid.replaceChildren(...list.map(e => { const b = el("button", "", e); b.type = "button"; b.dataset.e = e; return b; }));
+}
+
+const emojiUI = (() => {
+  const panel = $("emojiPanel");
+  const tabs = el("div", "emoji-tabs"), mode = el("div", "emoji-mode", "Wybierz reakcję na wiadomość"), scroll = el("div", "emoji-scroll");
+  const cats = [["🕘", "Ostatnio używane", null], ...EMOJI_CATS];
+  const secs = [], tabBtns = [];
+  let recentGrid;
+  cats.forEach(([icon, name, list], i) => {
+    const sec = el("section", "emoji-sec");
+    const grid = el("div", "emoji-grid");
+    if (list) fillEmojiGrid(grid, list); else recentGrid = grid;
+    sec.append(el("h5", "", name), grid);
+    scroll.append(sec); secs.push(sec);
+    const t = el("button", "", icon);
+    t.type = "button"; t.title = name; t.setAttribute("aria-label", name);
+    t.onclick = e => { e.stopPropagation(); scroll.scrollTo({ top: sec.offsetTop, behavior: "smooth" }); };
+    tabs.append(t); tabBtns.push(t);
+  });
+  const markTab = () => {
+    let cur = 0;
+    secs.forEach((s, i) => { if (!s.hidden && s.offsetTop <= scroll.scrollTop + 8) cur = i; });
+    tabBtns.forEach((t, i) => t.classList.toggle("sel", i === cur));
   };
-  return b;
-}));
-$("emojiBtn").onclick = () => $("emojiPanel").classList.toggle("open");
+  scroll.addEventListener("scroll", markTab, { passive: true });
+  scroll.onclick = e => {
+    const b = e.target.closest("button[data-e]");
+    if (!b) return;
+    e.stopPropagation();
+    pickEmoji(b.dataset.e);
+  };
+  mode.hidden = true;
+  panel.replaceChildren(tabs, mode, scroll);
+  return {
+    refreshRecent() {
+      const r = recentEmoji();
+      fillEmojiGrid(recentGrid, r);
+      secs[0].hidden = !r.length; tabBtns[0].hidden = !r.length;
+      scroll.scrollTop = 0; markTab();
+    },
+    setMode(m) { mode.hidden = !m; },
+  };
+})();
+
+function openEmoji(m) {
+  emojiMode = m;
+  emojiUI.setMode(!!(m && m.react));
+  $("emojiPanel").classList.add("open");   // najpierw pokaż — pozycje kategorii liczą się tylko na widocznym panelu
+  emojiUI.refreshRecent();
+}
+function closeEmoji() { $("emojiPanel").classList.remove("open"); emojiMode = null; }
+
+function pickEmoji(e) {
+  noteEmoji(e);
+  if (emojiMode && emojiMode.react) { react(emojiMode.react, e); closeEmoji(); return; }
+  const t = $("text"), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
+  t.value = t.value.slice(0, s) + e + t.value.slice(en);
+  t.focus();
+  t.selectionStart = t.selectionEnd = s + e.length;
+}
+
+$("emojiBtn").onclick = () => {
+  if ($("emojiPanel").classList.contains("open") && !emojiMode) closeEmoji(); else openEmoji(null);
+};
 document.addEventListener("click", e => {
-  if (!e.target.closest("#emojiPanel, #emojiBtn")) $("emojiPanel").classList.remove("open");
+  if (!e.target.closest("#emojiPanel, #emojiBtn")) closeEmoji();
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
-    $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); closeItems();
+    closeEmoji(); $("viewer").classList.remove("open"); closeItems();
     if (!$("modal").hidden) closeModal();
     if (compose) cancelCompose();
   }
