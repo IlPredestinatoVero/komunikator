@@ -34,15 +34,15 @@
   }
   :root[data-theme="light"] {
     color-scheme: light;
-    --bg: #f4f2fb; --surface: rgba(255,255,255,.74); --surface-2: rgba(91,63,170,.075); --solid: #ffffff;
+    --bg: #e9e3f8; --surface: rgba(255,255,255,.55); --surface-2: rgba(91,63,170,.09); --solid: #ffffff;
     --line: rgba(60,40,120,.11); --line-2: rgba(60,40,120,.2);
     --text: #1d1838; --muted: #64608a; --dim: #9792b6;
     --violet: #7c3aed; --pink: #c026d3; --online: #10b981; --danger: #e11d48;
     --glow: 0 0 18px rgba(236,72,153,.25);
-    --pop: rgba(255,255,255,.97); --aside: rgba(255,255,255,.55); --bubble: #ffffff; --field: #ffffff;
+    --pop: rgba(255,255,255,.97); --aside: rgba(255,255,255,.4); --bubble: #ffffff; --field: rgba(255,255,255,.85);
     --thumb: rgba(60,40,120,.2); --text-2: #3d3765; --text-strong: #1d1838; --offline: #c9c5dd; --backdrop: rgba(40,25,80,.3);
     --danger-text: #9f1239; --quote-text: #3d3765;
-    --au1: rgba(124,58,237,.2); --au2: rgba(236,72,153,.16); --au3: rgba(249,115,22,.12); --au4: rgba(6,182,212,.12);
+    --au1: rgba(124,58,237,.42); --au2: rgba(236,72,153,.34); --au3: rgba(249,115,22,.26); --au4: rgba(6,182,212,.28);
   }
   * { box-sizing: border-box; }
   #installCard { display: flex; align-items: center; gap: 14px; }
@@ -466,6 +466,8 @@
   :root[data-theme="light"] .av.on::after { box-shadow: 0 0 0 2px var(--solid), 0 0 8px rgba(16,185,129,.6); }
   :root[data-theme="light"] .admin-btn, :root[data-theme="light"] .admin-badge { color: #a21caf; }
   :root[data-theme="light"] .login .err.info { color: var(--text); }
+  :root[data-theme="light"] #status, :root[data-theme="light"] .msg .who time, :root[data-theme="light"] .tile-prev .time,
+  :root[data-theme="light"] .friend-row .time { color: var(--muted); }
 
   /* kafelki pokoi */
   #roomList.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-content: start; }
@@ -504,7 +506,10 @@
   .wallpaper { position: absolute; inset: 0; pointer-events: none; z-index: 0; background-color: var(--wc);
                 -webkit-mask-repeat: repeat; mask-repeat: repeat; transition: background-color .4s; }
   #wall { --wc: color-mix(in srgb, var(--rc) 16%, transparent); }
-  :root[data-theme="light"] #wall { --wc: color-mix(in srgb, var(--ra) 14%, transparent); }
+  :root[data-theme="light"] #wall { --wc: color-mix(in srgb, var(--ra) 22%, transparent); }
+  :root[data-theme="light"] main { background: radial-gradient(800px 420px at 100% 0%, color-mix(in srgb, var(--ra) 30%, transparent), transparent 70%),
+                                               radial-gradient(600px 380px at 0% 100%, color-mix(in srgb, var(--rb) 18%, transparent), transparent 70%); }
+  :root[data-theme="light"] .list li.tile { background: linear-gradient(145deg, color-mix(in srgb, var(--ta) 30%, rgba(255,255,255,.55)), color-mix(in srgb, var(--tb) 14%, rgba(255,255,255,.55))); }
   .wallpaper[data-wall="none"] { display: none; }
   .wallpaper[data-wall="dots"] { -webkit-mask-image: radial-gradient(#000 1.4px, transparent 1.8px); mask-image: radial-gradient(#000 1.4px, transparent 1.8px);
                                  -webkit-mask-size: 22px 22px; mask-size: 22px 22px; }
