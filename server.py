@@ -589,11 +589,53 @@ def last_info(rid, nick):
 def preview_of(m):
     if m.get("deleted"):
         return "🚫 Wiadomość usunięta"
+    if m.get("poll"):
+        return "📊 Ankieta: " + m["poll"]["q"][:80]
+    if m.get("dice"):
+        return f"🎲 Rzut kostką: {m['dice']}"
+    if m.get("coin"):
+        return "🪙 Rzut monetą: " + m["coin"]
+    if m.get("game"):
+        return "❌⭕ Kółko i krzyżyk"
     if m.get("text"):
         return " ".join(m["text"].split())[:90]
     if "image" in m or m.get("image_gone"):
         return "📷 Zdjęcie"
+    if "audio" in m or m.get("audio_gone"):
+        return "🎤 Wiadomość głosowa"
     return ""
+
+
+TTT_LINES = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
+
+
+def ttt_winner(board):
+    for a, b, c in TTT_LINES:
+        if board[a] and board[a] == board[b] == board[c]:
+            return board[a]
+    return "draw" if all(board) else None
+
+
+def build_special(kind, data, nick):
+    """Ankieta, kostka, moneta albo nowa gra — zwraca (pola wiadomości, błąd)."""
+    if kind == "poll":
+        poll = data.get("poll") or {}
+        q = clean(poll.get("question"), 200)
+        opts = []
+        for o in (poll.get("options") or [])[:8]:
+            o = clean(o, 80)
+            if o and o not in opts:
+                opts.append(o)
+        if not q or len(opts) < 2:
+            return None, "ankieta potrzebuje pytania i co najmniej 2 odpowiedzi"
+        return {"poll": {"q": q, "options": [{"t": o, "v": []} for o in opts], "multi": bool(poll.get("multi"))}}, None
+    if kind == "dice":
+        return {"dice": secrets.randbelow(6) + 1}, None
+    if kind == "coin":
+        return {"coin": secrets.choice(["orzeł", "reszka"])}, None
+    if kind == "ttt":
+        return {"game": {"type": "ttt", "x": nick, "o": None, "board": [""] * 9, "turn": "x", "winner": None}}, None
+    return None, "nieznany rodzaj wiadomości"
 
 
 def last_summary(rid, nick):
@@ -677,12 +719,10 @@ def find_message(rid, mid):
 def reply_snapshot(m):
     if m.get("deleted"):
         text = "Wiadomość usunięta"
-    elif m.get("text"):
+    elif m.get("text") and not (m.get("poll") or m.get("game")):
         text = m["text"][:120]
-    elif "image" in m or m.get("image_gone"):
-        text = "📷 Zdjęcie"
     else:
-        text = ""
+        text = preview_of(m)
     return {"id": m["id"], "nick": m["nick"], "text": text}
 
 
@@ -982,6 +1022,7 @@ class Handler(BaseHTTPRequestHandler):
             "/friends/decline": self.handle_friend_decline, "/friends/remove": self.handle_friend_remove,
             "/react": self.handle_react, "/edit": self.handle_edit, "/delete": self.handle_delete,
             "/typing": self.handle_typing, "/rooms/color": self.handle_room_color,
+            "/vote": self.handle_vote, "/game/move": self.handle_game_move,
             "/profile": self.handle_profile_set, "/profile/avatar": self.handle_avatar_set,
             "/password": self.handle_password,
             "/admin/ban": self.handle_admin_ban, "/admin/unban": self.handle_admin_unban,
@@ -1275,7 +1316,14 @@ class Handler(BaseHTTPRequestHandler):
         if image is not None:
             if not isinstance(image, str) or len(image) > MAX_IMAGE or not IMAGE_RE.match(image):
                 return self.send_json(400, {"error": "nieprawidłowe zdjęcie"})
-        if not (text or image):
+        special = None
+        kind = data.get("kind")
+        if kind:
+            special, err = build_special(kind, data, nick)
+            if err:
+                return self.send_json(400, {"error": err})
+            text, image = "", None
+        if not (text or image or special):
             return self.send_json(400, {"error": "pusta wiadomość"})
         if room["dm"] or (to and to.lower() == nick.lower()):
             to = None
@@ -1302,6 +1350,8 @@ class Handler(BaseHTTPRequestHandler):
             event["reply"] = reply
         if image:
             event["image"] = image
+        if special:
+            event.update(special)
         mentions = [m for m in find_mentions(text, room, nick) if visible_to(event, m)]
         if mentions:
             event["mentions"] = mentions
@@ -1512,6 +1562,90 @@ class Handler(BaseHTTPRequestHandler):
         send_to(everyone, {"type": "announce", "text": text, "by": admin, "ts": time.time()})
         self.send_json(200, {"ok": True, "sent_to": len(everyone)})
 
+    # --- ankiety i gry
+
+    def handle_vote(self, data):
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        try:
+            idx = int(data.get("option"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "zła odpowiedź"})
+        error = None
+        with hist_lock:
+            n, m = find_message(room["id"], mid)
+            poll = m and m.get("poll")
+            if not poll or m.get("deleted") or not visible_to(m, nick):
+                error = (404, "nie ma takiej ankiety")
+            elif not 0 <= idx < len(poll["options"]):
+                error = (400, "zła odpowiedź")
+            else:
+                opts = [dict(o, v=list(o["v"])) for o in poll["options"]]
+                chosen = nick in opts[idx]["v"]
+                if not poll.get("multi"):
+                    for o in opts:
+                        if nick in o["v"]:
+                            o["v"].remove(nick)
+                if chosen:
+                    if nick in opts[idx]["v"]:
+                        opts[idx]["v"].remove(nick)
+                else:
+                    opts[idx]["v"].append(nick)
+                m = dict(m, poll=dict(poll, options=opts))
+                history[room["id"]][n] = m
+        if error:
+            return self.send_json(error[0], {"error": error[1]})
+        mark_dirty(room["id"])
+        send_update(room, m)
+        self.send_json(200, {"ok": True})
+
+    def handle_game_move(self, data):
+        target = self.message_target(data)
+        if not target:
+            return
+        nick, room, mid = target
+        try:
+            cell = int(data.get("cell"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "złe pole"})
+        error = None
+        with hist_lock:
+            n, m = find_message(room["id"], mid)
+            g = m and m.get("game")
+            if not g or m.get("deleted") or not visible_to(m, nick):
+                error = (404, "nie ma takiej gry")
+            elif g.get("winner"):
+                error = (400, "ta gra już się skończyła")
+            elif not 0 <= cell < 9 or g["board"][cell]:
+                error = (400, "to pole jest zajęte")
+            else:
+                g = dict(g, board=list(g["board"]))
+                if nick == g["x"]:
+                    role = "x"
+                elif nick == g.get("o"):
+                    role = "o"
+                elif g.get("o") is None and g["turn"] == "o":
+                    g["o"], role = nick, "o"          # pierwsza chętna osoba dołącza jako ⭕
+                else:
+                    role = None
+                if role is None:
+                    error = (403, "nie grasz w tej partii" if g.get("o") else "poczekaj, aż ❌ wykona ruch")
+                elif g["turn"] != role:
+                    error = (400, "teraz ruch przeciwnika")
+                else:
+                    g["board"][cell] = role
+                    g["winner"] = ttt_winner(g["board"])
+                    g["turn"] = "o" if role == "x" else "x"
+                    m = dict(m, game=g)
+                    history[room["id"]][n] = m
+        if error:
+            return self.send_json(error[0], {"error": error[1]})
+        mark_dirty(room["id"])
+        send_update(room, m)
+        self.send_json(200, {"ok": True})
+
     # --- reakcje, edycja, usuwanie, „pisze…”
 
     def message_target(self, data):
@@ -1572,6 +1706,8 @@ class Handler(BaseHTTPRequestHandler):
             n, m = find_message(room["id"], mid)
             if m is None or m.get("nick") != nick or m.get("deleted"):
                 error = (404, "nie możesz edytować tej wiadomości")
+            elif any(k in m for k in ("poll", "dice", "coin", "game")):
+                error = (400, "tej wiadomości nie można edytować")
             elif not text and not ("image" in m or m.get("image_gone")):
                 error = (400, "wiadomość nie może być pusta")
             else:

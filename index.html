@@ -546,6 +546,61 @@
   #mentionBox button small { color: var(--muted); font-weight: 400; margin-left: auto; }
   #mentionBox button.sel, #mentionBox button:hover { background: var(--surface-2); filter: none; }
 
+  /* menu ➕ */
+  #plusMenu { position: absolute; bottom: 78px; left: 70px; z-index: 6; padding: 6px; display: flex; flex-direction: column; min-width: 210px;
+              background: var(--pop); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.4); animation: pop .15s ease-out; }
+  #plusMenu[hidden] { display: none !important; }
+  #plusMenu button { display: flex; align-items: center; gap: 12px; background: none; box-shadow: none; color: var(--text); padding: 9px 12px;
+                     border-radius: 10px; font-weight: 600; font-size: 15px; text-align: left; }
+  #plusMenu button:hover { background: var(--surface-2); filter: none; }
+  .sheet-title { margin: 0 0 14px; font-size: 20px; }
+  .poll-form { display: flex; flex-direction: column; gap: 10px; }
+  .poll-form input { width: 100%; }
+  .poll-opts { display: flex; flex-direction: column; gap: 8px; }
+  .poll-form .ghost { align-self: flex-start; }
+  /* ankiety */
+  .bub.poll, .bub.game { min-width: min(320px, 72vw); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; white-space: normal; }
+  .msg.mine .bub.poll, .msg.mine .bub.game { background: var(--bubble); color: var(--text); border: 1px solid color-mix(in srgb, var(--ra) 55%, transparent);
+                                             box-shadow: 0 6px 22px color-mix(in srgb, var(--ra) 22%, transparent); }
+  .poll-tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .poll-q { font-size: 16px; }
+  .poll-list { display: flex; flex-direction: column; gap: 6px; }
+  .poll-opt { position: relative; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; overflow: hidden;
+              background: var(--surface-2); border: 1px solid var(--line); color: var(--text); box-shadow: none; font-weight: 600; text-align: left; }
+  .poll-opt::before { content: ""; position: absolute; inset: 0; width: var(--pct); background: linear-gradient(90deg, color-mix(in srgb, var(--ra) 40%, transparent), color-mix(in srgb, var(--rb) 28%, transparent));
+                      transition: width .4s ease; }
+  .poll-opt > * { position: relative; }
+  .poll-opt .t { flex: 1; }
+  .poll-opt .n { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .poll-opt .chk { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 11px; flex: none; }
+  .poll-opt.mine { border-color: color-mix(in srgb, var(--rc) 70%, transparent); }
+  .poll-opt.mine .chk { background: linear-gradient(135deg, var(--ra), var(--rb)); border-color: transparent; color: #fff; }
+  .poll-opt:hover { filter: brightness(1.08); }
+  .poll-foot { font-size: 12px; color: var(--muted); }
+  /* kostka i moneta */
+  .bub.dice, .bub.coin { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+  .die { font-size: 46px; line-height: 1; }
+  .coin-face { font-size: 38px; line-height: 1; }
+  .die-t { font-weight: 600; }
+  .bub.rolling .die { animation: roll .9s cubic-bezier(.3,1.4,.5,1); display: inline-block; }
+  .bub.rolling .coin-face { animation: flip .9s ease-out; display: inline-block; }
+  @keyframes roll { 0% { transform: rotate(-540deg) scale(.4); opacity: 0; } 60% { transform: rotate(20deg) scale(1.15); opacity: 1; } 100% { transform: none; } }
+  @keyframes flip { 0% { transform: rotateY(0) translateY(0); } 50% { transform: rotateY(900deg) translateY(-18px); } 100% { transform: rotateY(1800deg); } }
+  /* kółko i krzyżyk */
+  .players { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .players .on { color: var(--text); font-weight: 700; }
+  .players .vs { font-size: 11px; opacity: .7; }
+  .board { display: grid; grid-template-columns: repeat(3, 72px); gap: 6px; align-self: center; }
+  .cell { width: 72px; height: 72px; padding: 0; border-radius: 14px; font-size: 34px; background: var(--surface-2); border: 1px solid var(--line-2);
+          box-shadow: none; color: var(--text); }
+  .cell:not(:disabled):hover { background: color-mix(in srgb, var(--ra) 22%, transparent); filter: none; }
+  .cell:disabled { opacity: 1; cursor: default; }
+  .cell.win { background: color-mix(in srgb, var(--ra) 45%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--ra) 50%, transparent); }
+  .game-status { font-weight: 600; text-align: center; }
+  .game-status.end { color: var(--pink); }
+  .bub.game > .small { align-self: center; }
+  @media (max-width: 760px) { #plusMenu { left: 54px; bottom: 70px; } .board { grid-template-columns: repeat(3, 64px); } .cell { width: 64px; height: 64px; font-size: 30px; } }
+
   /* tryb kompaktowy */
   html.compact #log { padding: 8px 18px 6px; gap: 2px; }
   html.compact .msg { margin-top: 3px; gap: 8px; max-width: 78%; }
@@ -683,12 +738,19 @@
     <div class="log-wrap"><div class="wallpaper" id="wall" data-wall="dots"></div><div id="log"></div></div>
     <div id="colorPicker" hidden></div>
     <div id="mentionBox" hidden role="listbox" aria-label="Oznacz osobę"></div>
+    <div id="plusMenu" hidden role="menu">
+      <button type="button" data-act="photo">📷 <span>Zdjęcie</span></button>
+      <button type="button" data-act="poll">📊 <span>Ankieta</span></button>
+      <button type="button" data-act="dice">🎲 <span>Rzut kostką</span></button>
+      <button type="button" data-act="coin">🪙 <span>Rzut monetą</span></button>
+      <button type="button" data-act="ttt">❌ <span>Kółko i krzyżyk</span></button>
+    </div>
     <div id="typing" aria-live="polite"></div>
     <div id="composeBar" hidden></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
     <form class="send" id="send">
       <button type="button" class="icon" id="emojiBtn" title="Emotki" aria-label="Emotki">😊</button>
-      <button type="button" class="icon" id="photoBtn" title="Wyślij zdjęcie" aria-label="Wyślij zdjęcie">📷</button>
+      <button type="button" class="icon" id="plusBtn" title="Zdjęcie, ankieta, gry" aria-label="Więcej: zdjęcie, ankieta, gry">➕</button>
       <input type="file" id="file" accept="image/*" hidden>
       <select id="to" title="Do kogo" aria-label="Do kogo"><option value="">Do: wszyscy</option></select>
       <input id="text" placeholder="Napisz wiadomość…" autocomplete="off" maxlength="2000">
@@ -1049,6 +1111,11 @@ function relTime(ts) {
 }
 function previewOfMsg(m) {
   if (m.deleted) return "🚫 Wiadomość usunięta";
+  if (m.poll) return "📊 Ankieta: " + m.poll.q;
+  if (m.dice) return "🎲 Rzut kostką: " + m.dice;
+  if (m.coin) return "🪙 Rzut monetą: " + m.coin;
+  if (m.game) return "❌⭕ Kółko i krzyżyk";
+  if (!m.text && (m.audio || m.audio_gone)) return "🎤 Wiadomość głosowa";
   if (m.text) return m.text.replace(/\s+/g, " ").slice(0, 90);
   if (m.image || m.image_gone) return "📷 Zdjęcie";
   return "";
@@ -1383,7 +1450,7 @@ let typingTimer = null, lastTypingSent = 0;
 
 function quoteText(r) {
   const live = msgIndex.get(r.id);
-  if (live && !live.m.deleted) return live.m.text || ((live.m.image || live.m.image_gone) ? "📷 Zdjęcie" : "");
+  if (live && !live.m.deleted) return previewOfMsg(live.m);
   return r.text;
 }
 
@@ -1402,6 +1469,10 @@ function makeBubble(m, mine) {
     q.onclick = e => { e.stopPropagation(); jumpTo(m.reply.id); };
     bubble.appendChild(q);
   }
+  if (m.poll) { renderPoll(bubble, m); return bubble; }
+  if (m.dice) { renderDice(bubble, m); return bubble; }
+  if (m.coin) { renderCoin(bubble, m); return bubble; }
+  if (m.game) { renderGame(bubble, m); return bubble; }
   if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
     bubble.classList.add("photo");
     const img = document.createElement("img");
@@ -1461,8 +1532,9 @@ function makeActions(m, mine) {
     bar.classList.add("picking");
   });
   btn("↩", "Odpowiedz", () => { closeItems(); startCompose("reply", m); });
+  const editable = !(m.poll || m.dice || m.coin || m.game);
   if (mine) {
-    btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
+    if (editable) btn("✏️", "Edytuj", () => { closeItems(); startCompose("edit", m); });
     btn("🗑", "Usuń", () => { closeItems(); removeMessage(m); });
   } else if (isAdmin && current && !current.dm) {
     btn("🛡️🗑", "Usuń jako administrator", () => { closeItems(); removeMessage(m); });
@@ -1518,6 +1590,7 @@ function addMessage(m, live) {
   item.dataset.id = m.id || "";
   fillItem(item, m);
   if (m.id) msgIndex.set(m.id, { m, item });
+  if (live && (m.dice || m.coin)) { const b = item.querySelector(".bub"); b.classList.add("rolling"); setTimeout(() => b.classList.remove("rolling"), 1000); }
   const g = lastGroup;
   if (g && g.nick === m.nick && (g.to || "") === (m.to || "") && m.ts - g.ts < 300) {
     g.col.appendChild(item);
@@ -1831,7 +1904,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
-    closeEmoji(); $("viewer").classList.remove("open"); closeItems();
+    closeEmoji(); closePlus(); $("viewer").classList.remove("open"); closeItems();
     if (!$("modal").hidden) closeModal();
     if (compose) cancelCompose();
   }
@@ -1879,7 +1952,6 @@ async function sendPhoto(file) {
   }
 }
 
-$("photoBtn").onclick = () => $("file").click();
 $("file").onchange = () => { sendPhoto($("file").files[0]); $("file").value = ""; };
 $("text").addEventListener("paste", e => {
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
@@ -2256,6 +2328,109 @@ function showAnnouncement(ev) {
 }
 
 $("adminBtn").onclick = openAdmin;
+
+/* ---------- menu ➕: zdjęcie, ankieta, gry ---------- */
+const DIE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+function closePlus() { $("plusMenu").hidden = true; }
+$("plusBtn").onclick = e => { e.stopPropagation(); $("plusMenu").hidden = !$("plusMenu").hidden; };
+document.addEventListener("click", e => { if (!e.target.closest("#plusMenu, #plusBtn")) closePlus(); });
+$("plusMenu").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  closePlus();
+  const act = b.dataset.act;
+  if (act === "photo") $("file").click();
+  else if (act === "poll") openPollForm();
+  else post({ kind: act });
+});
+
+function openPollForm() {
+  const form = el("form", "poll-form");
+  const q = document.createElement("input");
+  q.placeholder = "Pytanie, np. Gdzie jedziemy?"; q.maxLength = 200;
+  const opts = el("div", "poll-opts");
+  const addOpt = (val = "") => {
+    if (opts.children.length >= 8) return;
+    const i = document.createElement("input");
+    i.placeholder = `Odpowiedź ${opts.children.length + 1}`; i.maxLength = 80; i.value = val;
+    opts.append(i);
+    more.hidden = opts.children.length >= 8;
+  };
+  const more = el("button", "ghost", "+ Dodaj odpowiedź"); more.type = "button"; more.onclick = () => { addOpt(); opts.lastChild.focus(); };
+  let multi = false;
+  const kind = segmented("Głosowanie", [[false, "Jedna odpowiedź"], [true, "Wiele odpowiedzi"]], false, v => multi = v);
+  const err = el("p", "pw-msg err");
+  const submit = el("button", "", "📊 Utwórz ankietę");
+  const row = el("div", "row-btns end"); row.append(submit);
+  form.append(el("h3", "sheet-title", "📊 Nowa ankieta"), q, opts, more, kind, err, row);
+  addOpt(); addOpt();
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const options = [...opts.querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean);
+    if (!q.value.trim()) { err.textContent = "Wpisz pytanie."; return; }
+    if (options.length < 2) { err.textContent = "Dodaj co najmniej dwie odpowiedzi."; return; }
+    if (await post({ kind: "poll", poll: { question: q.value.trim(), options, multi } })) closeModal();
+  };
+  openSheet("__poll", [form]);
+  setTimeout(() => q.focus(), 0);
+}
+
+function renderPoll(bubble, m) {
+  const p = m.poll, total = new Set(p.options.flatMap(o => o.v)).size;
+  const votes = p.options.reduce((n, o) => n + o.v.length, 0);
+  bubble.classList.add("poll");
+  bubble.append(el("span", "poll-tag", "📊 Ankieta"), el("b", "poll-q", p.q));
+  const list = el("div", "poll-list");
+  p.options.forEach((o, i) => {
+    const pct = votes ? Math.round(o.v.length / votes * 100) : 0;
+    const mineVote = o.v.includes(me);
+    const b = el("button", "poll-opt" + (mineVote ? " mine" : ""));
+    b.type = "button"; b.style.setProperty("--pct", pct + "%");
+    b.title = o.v.length ? "Głosy: " + o.v.join(", ") : "Brak głosów";
+    b.append(el("span", "chk", mineVote ? "✓" : ""), el("span", "t", o.t), el("span", "n", o.v.length ? `${o.v.length} · ${pct}%` : "0"));
+    b.onclick = e => { e.stopPropagation(); api("/vote", { room: current.id, id: m.id, option: i }).then(r => { if (!r.ok && r.status !== 401) toast(r.data.error || "Nie udało się zagłosować"); }); };
+    list.append(b);
+  });
+  bubble.append(list, el("span", "poll-foot", `${total} ${total === 1 ? "osoba zagłosowała" : total >= 2 && total <= 4 ? "osoby zagłosowały" : "osób zagłosowało"}` + (p.multi ? " · można wybrać kilka" : "")));
+}
+
+function renderDice(bubble, m) {
+  bubble.classList.add("dice");
+  bubble.append(el("span", "die", DIE[m.dice]), el("span", "die-t", `🎲 wyrzucił(a) ${m.dice}`));
+}
+function renderCoin(bubble, m) {
+  bubble.classList.add("coin");
+  bubble.append(el("span", "coin-face", m.coin === "orzeł" ? "🦅" : "🪙"), el("span", "die-t", `rzut monetą: ${m.coin === "orzeł" ? "Orzeł!" : "Reszka!"}`));
+}
+const TTT = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function renderGame(bubble, m) {
+  const g = m.game, mark = r => r === "x" ? "❌" : r === "o" ? "⭕" : "";
+  bubble.classList.add("game");
+  bubble.append(el("span", "poll-tag", "❌⭕ Kółko i krzyżyk"));
+  const players = el("div", "players");
+  players.append(el("span", g.turn === "x" && !g.winner ? "on" : "", `❌ ${g.x}`), el("span", "vs", "vs"),
+                 el("span", g.turn === "o" && !g.winner ? "on" : "", `⭕ ${g.o || "czeka na gracza…"}`));
+  const line = g.winner && g.winner !== "draw" ? TTT.find(([a, b, c]) => g.board[a] && g.board[a] === g.board[b] && g.board[a] === g.board[c]) : null;
+  const board = el("div", "board");
+  g.board.forEach((v, i) => {
+    const c = el("button", "cell" + (line && line.includes(i) ? " win" : ""), mark(v));
+    c.type = "button";
+    c.disabled = !!v || !!g.winner;
+    c.onclick = e => { e.stopPropagation(); api("/game/move", { room: current.id, id: m.id, cell: i }).then(r => { if (!r.ok && r.status !== 401) toast(r.data.error || "Nie można wykonać ruchu"); }); };
+    board.append(c);
+  });
+  let status;
+  if (g.winner === "draw") status = "Remis 🤝";
+  else if (g.winner) status = `Wygrywa ${mark(g.winner)} ${g.winner === "x" ? g.x : g.o}! 🏆`;
+  else if (!g.o && g.turn === "o") status = "Kliknij pole, żeby dołączyć jako ⭕";
+  else status = `Ruch: ${mark(g.turn)} ${g.turn === "x" ? g.x : g.o || ""}` + ((g.turn === "x" ? g.x : g.o) === me ? " (ty)" : "");
+  bubble.append(players, board, el("span", "game-status" + (g.winner ? " end" : ""), status));
+  if (g.winner && (g.x === me || g.o === me)) {
+    const again = el("button", "small", "🔁 Rewanż");
+    again.type = "button"; again.onclick = e => { e.stopPropagation(); post({ kind: "ttt" }); };
+    bubble.append(again);
+  }
+}
 
 /* ---------- wzmianki @nick ---------- */
 const EVERYONE_WORDS = ["wszyscy", "all", "everyone"];
