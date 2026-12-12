@@ -1,7 +1,7 @@
 // Messaggio — service worker. Pozwala zainstalować stronę jako aplikację
 // i pokazuje ostatnio zapisaną stronę, gdy nie ma internetu.
 // Czatu (wiadomości, logowania) nie zapisuje: to zawsze idzie prosto do serwera.
-const CACHE = "messaggio-v1";
+const CACHE = "messaggio-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -29,4 +29,15 @@ self.addEventListener("fetch", e => {
   if (SHELL.includes(new URL(req.url).pathname)) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
   }
+});
+
+// kliknięcie w powiadomienie: pokaż Messaggio i otwórz właściwą rozmowę
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const room = e.notification.data && e.notification.data.room;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    const client = list[0];
+    if (client) { client.focus(); if (room) client.postMessage({ open: room }); return; }
+    return self.clients.openWindow("/");
+  }));
 });

@@ -130,6 +130,7 @@
   .sheet textarea:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px rgba(124,58,237,.3); }
   .sheet input { width: 100%; }
   .counter { font-size: 12px; color: var(--dim); text-align: right; }
+  .sheet .hint { color: var(--dim); font-size: 12.5px; margin: 2px 0 0; }
   .pw-msg { margin: 2px 0 0; font-size: 14px; }
   .pw-msg:empty { display: none; }
   .pw-msg.ok { color: var(--online); }
@@ -476,6 +477,7 @@
                   border: 1px solid color-mix(in srgb, var(--tc) 28%, transparent); transition: transform .15s, box-shadow .15s, border-color .15s; }
   .list li.tile:hover { background: linear-gradient(145deg, color-mix(in srgb, var(--ta) 28%, transparent), color-mix(in srgb, var(--tb) 10%, transparent));
                         transform: translateY(-2px); box-shadow: 0 12px 30px color-mix(in srgb, var(--ta) 22%, transparent); }
+  .list li.tile.mention { border-color: rgba(250,204,21,.8) !important; box-shadow: 0 0 24px rgba(250,204,21,.3) !important; }
   .list li.tile.unread { border-color: color-mix(in srgb, var(--tc) 75%, transparent); box-shadow: 0 0 22px color-mix(in srgb, var(--ta) 30%, transparent); }
   .tile-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .tile-top .tname { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
@@ -527,6 +529,22 @@
   :root[data-theme="light"] #colorPicker .wall-swatch .wallpaper { --wc: color-mix(in srgb, var(--ra) 55%, transparent); }
   #colorPicker .wall-swatch.sel { border-color: var(--text-strong); }
   #colorPicker .wall-swatch[data-wall="none"]::after { content: "brak"; }
+
+  /* wzmianki */
+  .bub .mention { color: var(--pink); font-weight: 700; background: rgba(240,171,252,.14); border-radius: 6px; padding: 0 3px; }
+  .msg.mine .bub .mention { color: #fff; background: rgba(255,255,255,.22); }
+  .bub .mention.me { color: #fde047; background: rgba(250,204,21,.18); }
+  :root[data-theme="light"] .bub .mention.me { color: #a16207; background: rgba(250,204,21,.3); }
+  .msg.mine .bub .mention.me { color: #fff; }
+  .item.mentioned .bub { box-shadow: 0 0 0 2px rgba(250,204,21,.85), 0 0 22px rgba(250,204,21,.35) !important; }
+  .badge.mention { background: linear-gradient(135deg, #facc15, #f97316); color: #1b1b1b; box-shadow: 0 0 14px rgba(250,204,21,.6); }
+  #mentionBox { position: absolute; bottom: 78px; left: 24px; z-index: 6; min-width: 240px; padding: 6px; display: flex; flex-direction: column;
+                background: var(--pop); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.4); animation: pop .15s ease-out; }
+  #mentionBox[hidden] { display: none !important; }
+  #mentionBox button { display: flex; align-items: center; gap: 10px; background: none; box-shadow: none; color: var(--text);
+                       padding: 7px 10px; border-radius: 10px; font-weight: 600; text-align: left; }
+  #mentionBox button small { color: var(--muted); font-weight: 400; margin-left: auto; }
+  #mentionBox button.sel, #mentionBox button:hover { background: var(--surface-2); filter: none; }
 
   /* tryb kompaktowy */
   html.compact #log { padding: 8px 18px 6px; gap: 2px; }
@@ -664,6 +682,7 @@
     </header>
     <div class="log-wrap"><div class="wallpaper" id="wall" data-wall="dots"></div><div id="log"></div></div>
     <div id="colorPicker" hidden></div>
+    <div id="mentionBox" hidden role="listbox" aria-label="Oznacz osobę"></div>
     <div id="typing" aria-live="polite"></div>
     <div id="composeBar" hidden></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
@@ -696,7 +715,7 @@ let lastRead = {};
 let lastGroup = null, lastDay = null;
 
 /* ---------- wygląd: motyw, tryb kompaktowy, ruchome tło ---------- */
-let ui = { theme: "dark", compact: false, aurora: true };
+let ui = { theme: "dark", compact: false, aurora: true, sound: true, notify: false };
 try { ui = { ...ui, ...JSON.parse(localStorage.getItem("messaggio-ui") || "{}") }; } catch {}
 function applyUI() {
   const d = document.documentElement;
@@ -892,7 +911,7 @@ function showLogin() {
   if (typeof closeModal === "function") closeModal();
   me = null; current = null;
   show("login");
-  document.title = "Messaggio";
+  setTitle("Messaggio");
   $("authErr").textContent = inviteCode ? "Zaloguj się albo załóż konto, żeby dołączyć do pokoju." : "";
   $("authErr").classList.toggle("info", !!inviteCode);
   ["nick", "password"].forEach(id => $(id).classList.remove("invalid"));
@@ -1007,6 +1026,7 @@ function renderAll() {
   renderSide();
   const total = rooms.reduce((n, r) => n + unread(r.id, r), 0) + friends.reduce((n, f) => n + unread(f.dm, f), 0);
   $("backBadge").hidden = !total;
+  updateTitle();
   $("backBadge").textContent = total > 9 ? "9+" : total;
 }
 
@@ -1054,13 +1074,13 @@ function renderLobby() {
 
   const roomItems = sortedRooms().map(r => {
     const n = unread(r.id, r);
-    const li = el("li", "tile" + (n ? " unread" : ""));
+    const li = el("li", "tile" + (n ? " unread" : "") + (hasMention(r.id, r) ? " mention" : ""));
     themeVars(li, r.color);
     const top = el("div", "tile-top");
     const tname = el("span", "tname");
     tname.append(el("span", "name", r.name), el("span", "code", `${r.code} · ${r.members} os.` + (r.owner === me ? " · twój" : "")));
     top.append(el("span", "hash", "#"), tname);
-    if (n) top.append(badge(n));
+    const ub = unreadBadge(r.id, r); if (ub) top.append(ub);
     const prev = el("div", "tile-prev");
     prev.append(el("span", "prev", previewLine(r, false)), el("span", "time", relTime(r.last_ts)));
     const bot = el("div", "tile-bot");
@@ -1100,7 +1120,7 @@ function renderLobby() {
     fname.onclick = () => showProfile(f.nick);
     info.append(fname, el("span", "prev", previewLine(f, true)));
     li.append(avatar(f.nick, { online: f.online }), info, el("span", "time", relTime(f.last_ts)));
-    if (n) li.append(badge(n));
+    const ubf = unreadBadge(f.dm, f); if (ubf) li.append(ubf);
     const btn = el("button", "ghost danger", "Usuń");
     btn.type = "button";
     btn.onclick = e => {
@@ -1127,7 +1147,7 @@ function renderSide() {
     const n = unread(r.id, r);
     const hash = el("span", "hash", "#"); hash.style.color = themeAccent(r.color);
     li.append(hash, sideInfo(r.name, r, false));
-    if (n) li.append(badge(n));
+    const ub = unreadBadge(r.id, r); if (ub) li.append(ub);
     li.title = "Kod: " + r.code;
     li.onclick = () => { if (!current || current.id !== r.id) openChat(roomTarget(r)); };
     return li;
@@ -1136,7 +1156,7 @@ function renderSide() {
     const li = el("li", (current && current.id === f.dm ? "current" : "") + (unread(f.dm, f) ? " unread" : ""));
     const n = unread(f.dm, f);
     li.append(avatar(f.nick, { online: f.online }), sideInfo(f.nick, f, true));
-    if (n) li.append(badge(n));
+    const ub = unreadBadge(f.dm, f); if (ub) li.append(ub);
     li.onclick = () => { if (!current || current.id !== f.dm) openChat(friendTarget(f)); };
     return li;
   }));
@@ -1182,7 +1202,7 @@ $("to").onchange = () => setRecipient($("to").value);
 function showLobby(msg) {
   current = null; members = [];
   show("lobby");
-  document.title = "Messaggio";
+  setTitle("Messaggio");
   $("lobbyMsg").textContent = msg || "";
   ["joinErr", "createErr", "friendErr"].forEach(id => $(id).textContent = "");
   renderAll();
@@ -1291,7 +1311,7 @@ async function openChat(target) {
   $("codeChip").textContent = target.code || "";
   setRoomStyle(rooms.find(r => r.id === target.id) || {});
   renderColorPicker();
-  document.title = target.name + " — Messaggio";
+  setTitle(target.name + " — Messaggio");
   clearLog("ładowanie…");
   shown = new Set(); msgIndex = new Map(); typingUsers.clear(); renderTyping();
   if (compose) cancelCompose();
@@ -1396,7 +1416,8 @@ function makeBubble(m, mine) {
   }
   if (m.text) {
     if (!m.image && !m.image_gone && !m.to && !m.reply && onlyEmoji(m.text)) bubble.classList.add("big");
-    const t = el("span", "txt", m.text);
+    const t = el("span", "txt");
+    appendWithMentions(t, m.text);
     if (m.edited) t.appendChild(el("span", "edited", "(edytowano)"));
     bubble.appendChild(t);
   } else if (m.edited) {
@@ -1458,6 +1479,7 @@ function fillItem(item, m) {
     if (isImg) openViewer(e.target.src);
   };
   item.oncontextmenu = e => { if (m.deleted) return; e.preventDefault(); openItem(item); };
+  item.classList.toggle("mentioned", (m.mentions || []).includes(me) && !m.deleted);
   item.replaceChildren(bubble, makeReacts(m), makeActions(m, mine));
 }
 
@@ -1627,11 +1649,13 @@ function handleEvent(ev) {
       entry.last_ts = ev.ts; entry.last_nick = ev.nick;
       entry.last_text = previewOfMsg(ev); entry.last_id = ev.id; entry.last_pm = !!ev.to;
       if (ev.nick !== me) entry.recent = (entry.recent || []).concat(ev.ts).slice(-50);
+      if ((ev.mentions || []).includes(me)) entry.recent_mentions = (entry.recent_mentions || []).concat(ev.ts).slice(-20);
     }
     if (current && current.id === ev.room) {
       if (loading) buffered.push(ev);
-      else { addMessage(ev, true); markRead(ev.room, ev.ts); }
+      else { addMessage(ev, true); if (!document.hidden) markRead(ev.room, ev.ts); }
     }
+    onIncoming(ev);
     renderAll();
   } else if (ev.type === "presence") {
     friends.filter(f => f.nick === ev.nick).forEach(f => f.online = ev.online);
@@ -2008,12 +2032,20 @@ function renderMyProfile(p) {
     segmented("Wiadomości", [[false, "Zwykłe"], [true, "Kompaktowe"]], !!ui.compact, v => setUI("compact", v)),
     segmented("Ruchome tło", [[true, "Włączone"], [false, "Wyłączone"]], ui.aurora !== false, v => setUI("aurora", v)));
 
+  const notif = el("div", "section");
+  const sysRow = segmented("Powiadomienia systemowe", [[true, "Włączone"], [false, "Wyłączone"]], !!ui.notify && "Notification" in window && Notification.permission === "granted",
+    async v => { const ok = await setNotify(v); if (v && !ok) showProfile(me); });
+  notif.append(el("h4", "", "Powiadomienia"),
+    segmented("Dźwięk nowej wiadomości", [[true, "Włączony"], [false, "Wyłączony"]], ui.sound !== false, v => { setUI("sound", v); if (v) blip(false); }),
+    sysRow,
+    el("p", "hint", "Licznik nieprzeczytanych widać w tytule karty. Powiadomienia systemowe działają, gdy Messaggio jest otwarte — także w tle."));
+
   const out = el("div", "row-btns");
   const logoutB = el("button", "ghost", "Wyloguj się");
   logoutB.type = "button"; logoutB.onclick = () => { closeModal(); logout(); };
   out.append(logoutB);
 
-  openSheet(me, [sheetHead(p), photoBtns, look, bioSec, pwSec, out]);
+  openSheet(me, [sheetHead(p), photoBtns, look, notif, bioSec, pwSec, out]);
 }
 
 /* ---------- aplikacja na telefon ---------- */
@@ -2224,6 +2256,171 @@ function showAnnouncement(ev) {
 }
 
 $("adminBtn").onclick = openAdmin;
+
+/* ---------- wzmianki @nick ---------- */
+const EVERYONE_WORDS = ["wszyscy", "all", "everyone"];
+function appendWithMentions(node, text) {
+  const names = new Set(members.map(x => x.nick.toLowerCase()));
+  for (const part of text.split(/(@[\p{L}\d_.\-]{2,20})/u)) {
+    if (part.startsWith("@")) {
+      const t = part.slice(1).toLowerCase().replace(/[.\-]+$/, "");
+      if (names.has(t) || EVERYONE_WORDS.includes(t)) {
+        const mine = t === (me || "").toLowerCase() || EVERYONE_WORDS.includes(t);
+        node.append(el("span", "mention" + (mine ? " me" : ""), part));
+        continue;
+      }
+    }
+    if (part) node.append(part);
+  }
+}
+function hasMention(id, entry) {
+  if (current && current.id === id) return false;
+  const since = lastRead[id] || 0;
+  return (entry.recent_mentions || []).some(ts => ts > since);
+}
+function unreadBadge(id, entry) {
+  const n = unread(id, entry);
+  if (!n) return null;
+  if (hasMention(id, entry)) { const b = el("span", "badge mention", "@"); b.title = "Ktoś cię oznaczył"; return b; }
+  return badge(n);
+}
+
+let mentionState = null;
+function mentionCandidates(q) {
+  const list = members.map(m => m.nick).filter(n => n !== me);
+  if (current && !current.dm) list.push("wszyscy");
+  const lq = q.toLowerCase();
+  return list.filter(n => n.toLowerCase().startsWith(lq)).slice(0, 6);
+}
+function closeMentionBox() { mentionState = null; $("mentionBox").hidden = true; }
+function renderMentionBox() {
+  const box = $("mentionBox");
+  box.replaceChildren(...mentionState.items.map((nick, i) => {
+    const b = el("button", i === mentionState.sel ? "sel" : "");
+    b.type = "button";
+    if (nick === "wszyscy") b.append(el("span", "av sm more", "📣"), el("span", "", "@wszyscy"), el("small", "", "oznacz cały pokój"));
+    else b.append(avatar(nick, { sm: true, click: false }), el("span", "", "@" + nick));
+    b.onmousedown = e => { e.preventDefault(); pickMention(nick); };
+    return b;
+  }));
+  box.hidden = false;
+}
+function updateMentionBox() {
+  const t = $("text");
+  const pos = t.selectionStart ?? t.value.length;
+  const m = t.value.slice(0, pos).match(/(^|\s)@([\p{L}\d_.\-]{0,20})$/u);
+  if (!m || !current || (compose && compose.mode === "edit" && false)) return closeMentionBox();
+  const items = mentionCandidates(m[2]);
+  if (!items.length) return closeMentionBox();
+  mentionState = { start: pos - m[2].length - 1, end: pos, items, sel: Math.min(mentionState ? mentionState.sel : 0, items.length - 1) };
+  renderMentionBox();
+}
+function pickMention(nick) {
+  const t = $("text"), { start, end } = mentionState;
+  t.value = t.value.slice(0, start) + "@" + nick + " " + t.value.slice(end);
+  const caret = start + nick.length + 2;
+  closeMentionBox();
+  t.focus(); t.setSelectionRange(caret, caret);
+}
+$("text").addEventListener("input", updateMentionBox);
+$("text").addEventListener("click", updateMentionBox);
+$("text").addEventListener("blur", () => setTimeout(closeMentionBox, 150));
+$("text").addEventListener("keydown", e => {
+  if (!mentionState) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = mentionState.items.length;
+    mentionState.sel = (mentionState.sel + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    renderMentionBox();
+  } else if (e.key === "Enter" || e.key === "Tab") {
+    e.preventDefault();
+    pickMention(mentionState.items[mentionState.sel]);
+  } else if (e.key === "Escape") {
+    e.stopPropagation(); closeMentionBox();
+  }
+});
+
+/* ---------- powiadomienia: licznik w karcie, dźwięk, powiadomienia systemowe ---------- */
+let baseTitle = "Messaggio";
+function setTitle(t) { baseTitle = t; updateTitle(); }
+function updateTitle() {
+  const total = !me ? 0 : rooms.reduce((n, r) => n + unread(r.id, r), 0) + friends.reduce((n, f) => n + unread(f.dm, f), 0);
+  document.title = (total ? `(${total > 99 ? "99+" : total}) ` : "") + baseTitle;
+}
+
+let audioCtx = null;
+function blip(mention) {
+  if (ui.sound === false) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    (mention ? [880, 1175, 1568] : [660, 990]).forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      const t0 = now + i * 0.09;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.16, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0); o.stop(t0 + 0.26);
+    });
+  } catch {}
+}
+// przeglądarki pozwalają grać dźwięk dopiero po pierwszym kliknięciu na stronie
+document.addEventListener("pointerdown", () => {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {}
+}, { once: true });
+
+function openById(id) {
+  const r = rooms.find(x => x.id === id), f = friends.find(x => x.dm === id);
+  if (r) openChat(roomTarget(r)); else if (f) openChat(friendTarget(f));
+}
+async function notifySystem(ev) {
+  if (!ui.notify || !("Notification" in window) || Notification.permission !== "granted") return;
+  const place = rooms.find(r => r.id === ev.room);
+  const title = place ? `${ev.nick} · ${place.name}` : ev.nick;
+  const mention = (ev.mentions || []).includes(me);
+  const opts = { body: (mention ? "🔔 Oznaczył(a) cię: " : "") + previewOfMsg(ev), icon: "/icon-192.png", badge: "/icon-192.png",
+                 tag: ev.room, renotify: true, data: { room: ev.room } };
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) return reg.showNotification(title, opts);
+  } catch {}
+  try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); openById(ev.room); n.close(); }; } catch {}
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.open) openById(e.data.open); });
+
+function onIncoming(ev) {
+  if (ev.nick === me) return;
+  const mention = (ev.mentions || []).includes(me);
+  const viewing = current && current.id === ev.room && !document.hidden;
+  if (viewing) return;
+  blip(mention);
+  if (document.hidden) notifySystem(ev);
+}
+
+async function setNotify(on) {
+  if (!on) return setUI("notify", false);
+  if (!("Notification" in window)) { toast("Ta przeglądarka nie obsługuje powiadomień."); return false; }
+  let perm = Notification.permission;
+  if (perm === "default") perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    toast("Przeglądarka zablokowała powiadomienia — zezwól na nie w ustawieniach strony (kłódka obok adresu).");
+    setUI("notify", false);
+    return false;
+  }
+  setUI("notify", true);
+  return true;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && current) {
+    const entry = rooms.find(r => r.id === current.id) || friends.find(f => f.dm === current.id);
+    if (entry && entry.last_ts) markRead(current.id, entry.last_ts);
+    renderAll();
+  }
+});
 
 /* ---------- start ---------- */
 applyUI();

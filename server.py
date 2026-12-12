@@ -605,10 +605,38 @@ def last_summary(rid, nick):
     return {"last_ts": None, "last_nick": None, "last_text": "", "last_id": None, "last_pm": False}
 
 
+MENTION_RE = re.compile(r"@([\w.\-]{2,20})")
+EVERYONE = ("wszyscy", "all", "everyone")
+
+
+def find_mentions(text, room, author):
+    """Nicki członków pokoju oznaczonych w tekście przez @nick (oraz @wszyscy)."""
+    if not text:
+        return []
+    members = {m.lower(): m for m in room["members"]}
+    found = set()
+    for tok in MENTION_RE.findall(text):
+        t = tok.lower()
+        if t in EVERYONE:
+            found.update(room["members"])
+        elif t in members:
+            found.add(members[t])
+        elif t.rstrip(".-") in members:          # „@Ola.” na końcu zdania
+            found.add(members[t.rstrip(".-")])
+    found.discard(author)
+    return sorted(found)
+
+
+def recent_mentions(rid, nick, limit=20):
+    return [m["ts"] for m in history.get(rid, [])
+            if nick in m.get("mentions", []) and visible_to(m, nick) and not m.get("deleted")][-limit:]
+
+
 def room_summary(room, nick):
     people = [{"nick": m, "av": av_of(m)} for m in room["members"][:6]]
     return dict(public_room(room), **last_summary(room["id"], nick),
-                recent=recent_from_others(room["id"], nick), people=people)
+                recent=recent_from_others(room["id"], nick), people=people,
+                recent_mentions=recent_mentions(room["id"], nick))
 
 
 def recent_from_others(rid, nick, limit=50):
@@ -1274,6 +1302,9 @@ class Handler(BaseHTTPRequestHandler):
             event["reply"] = reply
         if image:
             event["image"] = image
+        mentions = [m for m in find_mentions(text, room, nick) if visible_to(event, m)]
+        if mentions:
+            event["mentions"] = mentions
         post_message(room, event)
         self.send_json(200, {"ok": True})
 
@@ -1545,6 +1576,10 @@ class Handler(BaseHTTPRequestHandler):
                 error = (400, "wiadomość nie może być pusta")
             else:
                 m = dict(m, text=text, edited=True)
+                mentions = [x for x in find_mentions(text, room, nick) if visible_to(m, x)]
+                m = {k: v for k, v in m.items() if k != "mentions"}
+                if mentions:
+                    m["mentions"] = mentions
                 history[room["id"]][n] = m
         if error:
             return self.send_json(error[0], {"error": error[1]})
