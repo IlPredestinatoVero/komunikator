@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Prosty komunikator: serwer HTTP + Server-Sent Events, tylko biblioteka standardowa.
 
+Funkcje: pokoje, lista online, wiadomości prywatne, zdjęcia, emotki (po stronie przeglądarki).
+
 Uruchom:  python3 server.py  [port]
 Otwórz:   http://localhost:8000
 """
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -14,7 +17,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HISTORY_LIMIT = 200
+HISTORY_LIMIT = 150            # wiadomości na pokój
+MAX_BODY = 1_500_000           # maks. rozmiar żądania (zdjęcie po kompresji)
+MAX_IMAGE = 1_200_000          # maks. długość data-URL zdjęcia
+IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$")
 
 lock = threading.Lock()
 history = {}      # pokój -> lista wiadomości
@@ -26,14 +32,21 @@ def room_users(room):
     return sorted({nick for nick, _ in clients.get(room, {}).values()})
 
 
+def visible_to(event, nick):
+    """Wiadomość publiczna widzi każdy; prywatną tylko nadawca i odbiorca."""
+    to = event.get("to")
+    return not to or nick in (to, event.get("nick"))
+
+
 def broadcast(room, event):
-    """Wysyła zdarzenie do wszystkich w pokoju (wywoływać z założonym lockiem)."""
+    """Wysyła zdarzenie do uprawnionych osób w pokoju (wywoływać z założonym lockiem)."""
     if event["type"] == "message":
         msgs = history.setdefault(room, [])
         msgs.append(event)
         del msgs[:-HISTORY_LIMIT]
-    for _, q in clients.get(room, {}).values():
-        q.put(event)
+    for nick, q in clients.get(room, {}).values():
+        if visible_to(event, nick):
+            q.put(event)
 
 
 def clean(text, limit):
@@ -73,6 +86,9 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/send":
             return self.send_json(404, {"error": "not found"})
         length = int(self.headers.get("Content-Length", 0))
+        if length > MAX_BODY:
+            self.close_connection = True
+            return self.send_json(413, {"error": "za duży plik"})
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -80,10 +96,22 @@ class Handler(BaseHTTPRequestHandler):
         room = clean(data.get("room"), 40) or "ogolny"
         nick = clean(data.get("nick"), 30)
         text = clean(data.get("text"), 2000)
-        if not nick or not text:
+        to = clean(data.get("to"), 30) or None
+        image = data.get("image") or None
+        if image is not None:
+            if not isinstance(image, str) or len(image) > MAX_IMAGE or not IMAGE_RE.match(image):
+                return self.send_json(400, {"error": "nieprawidłowe zdjęcie"})
+        if not nick or not (text or image):
             return self.send_json(400, {"error": "brak nicku lub treści"})
+        if to == nick:
+            to = None
+        event = {"type": "message", "nick": nick, "text": text, "ts": time.time()}
+        if to:
+            event["to"] = to
+        if image:
+            event["image"] = image
         with lock:
-            broadcast(room, {"type": "message", "nick": nick, "text": text, "ts": time.time()})
+            broadcast(room, event)
         self.send_json(200, {"ok": True})
 
     def stream(self, qs):
@@ -97,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             next_id += 1
             cid = next_id
-            backlog = list(history.get(room, []))
+            backlog = [m for m in history.get(room, []) if visible_to(m, nick)]
             clients.setdefault(room, {})[cid] = (nick, q)
             broadcast(room, {"type": "join", "nick": nick, "users": room_users(room), "ts": time.time()})
 

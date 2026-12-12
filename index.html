@@ -8,47 +8,81 @@
   :root {
     --bg: #f4f5f7; --panel: #fff; --text: #1c1e21; --muted: #6b7280;
     --line: #e5e7eb; --accent: #2563eb; --mine: #2563eb; --mine-text: #fff; --other: #eef0f3;
+    --dm: #7c3aed; --dm-soft: #f1eafe;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #111317; --panel: #1a1d22; --text: #e8eaed; --muted: #9aa0a6;
-            --line: #2a2e35; --other: #262a31; }
+            --line: #2a2e35; --other: #262a31; --dm-soft: #2a2140; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: var(--bg); color: var(--text); height: 100vh; display: flex; }
+         background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; }
   .login { margin: auto; background: var(--panel); padding: 28px; border-radius: 14px;
            border: 1px solid var(--line); width: min(360px, 92vw); }
   .login h1 { margin: 0 0 4px; font-size: 22px; }
   .login p { margin: 0 0 18px; color: var(--muted); }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
-          background: var(--bg); color: var(--text); font: inherit; }
-  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input, select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+          background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+  .login input { width: 100%; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
   button { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent);
            color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button.icon { background: transparent; color: var(--text); padding: 8px; font-size: 20px; line-height: 1;
+                min-width: 42px; }
+  button.icon:hover { background: var(--other); }
   .login button { width: 100%; margin-top: 18px; }
   .app { display: none; flex: 1; min-width: 0; }
-  aside { width: 220px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; }
+  aside { width: 220px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
   aside ul { list-style: none; padding: 0; margin: 0 0 20px; }
-  aside li { padding: 4px 0; display: flex; align-items: center; gap: 8px; }
-  aside li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
-  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #users li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  #users li:hover { background: var(--other); }
+  #users li.me { cursor: default; background: none; }
+  #users li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex: none; }
+  #users li .dm-hint { margin-left: auto; font-size: 12px; color: var(--muted); }
+  aside .tip { font-size: 12px; color: var(--muted); }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
   header { padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
-           display: flex; justify-content: space-between; align-items: center; }
+           display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   header b { font-size: 17px; }
   #status { font-size: 13px; color: var(--muted); }
   #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
   .msg { max-width: 70%; align-self: flex-start; }
   .msg .who { font-size: 12px; color: var(--muted); margin: 6px 0 2px 4px; }
   .msg .bubble { background: var(--other); padding: 8px 12px; border-radius: 16px;
-                 white-space: pre-wrap; word-wrap: break-word; }
+                 white-space: pre-wrap; word-wrap: break-word; display: inline-block; text-align: left; max-width: 100%; }
+  .msg .bubble img { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; cursor: zoom-in; }
+  .msg .bubble img + span { display: block; margin-top: 6px; }
+  .msg .bubble.big { font-size: 40px; line-height: 1.15; background: none !important; padding: 0 4px; }
+  .msg .bubble.photo { padding: 4px; }
   .msg time { font-size: 11px; color: var(--muted); margin-left: 6px; }
   .msg.mine { align-self: flex-end; text-align: right; }
-  .msg.mine .bubble { background: var(--mine); color: var(--mine-text); text-align: left; display: inline-block; }
+  .msg.mine .bubble { background: var(--mine); color: var(--mine-text); }
+  .msg.dm .bubble { background: var(--dm-soft); color: var(--text); border: 1px dashed var(--dm); }
+  .msg.dm .who b { color: var(--dm); font-weight: 600; }
   .sys { align-self: center; font-size: 12px; color: var(--muted); }
-  form.send { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--panel); }
-  @media (max-width: 640px) { aside { display: none; } .msg { max-width: 85%; } }
+  form.send { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--panel);
+              align-items: center; flex-wrap: wrap; }
+  #text { flex: 1 1 200px; min-width: 0; }
+  #to { max-width: 170px; }
+  #to.private { border-color: var(--dm); color: var(--dm); font-weight: 600; }
+  #emojiPanel { position: absolute; bottom: 70px; left: 12px; background: var(--panel); border: 1px solid var(--line);
+                border-radius: 14px; padding: 8px; display: none; grid-template-columns: repeat(8, 40px); gap: 2px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.18); z-index: 5; max-width: calc(100vw - 24px); }
+  #emojiPanel.open { display: grid; }
+  #emojiPanel button { background: none; font-size: 24px; padding: 4px; border-radius: 8px; height: 40px; }
+  #emojiPanel button:hover { background: var(--other); }
+  #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center;
+            justify-content: center; z-index: 10; cursor: zoom-out; }
+  #viewer.open { display: flex; }
+  #viewer img { max-width: 95vw; max-height: 95vh; border-radius: 8px; }
+  #uploading { font-size: 13px; color: var(--muted); display: none; width: 100%; }
+  @media (max-width: 640px) {
+    aside { display: none; } .msg { max-width: 85%; }
+    #emojiPanel { grid-template-columns: repeat(7, 40px); }
+    #to { max-width: 120px; }
+  }
 </style>
 </head>
 <body>
@@ -66,34 +100,49 @@
 <div class="app" id="app">
   <aside>
     <h2>Pokój</h2>
-    <ul><li id="roomName" style="list-style:none"></li></ul>
+    <ul><li id="roomName"></li></ul>
     <h2>Online</h2>
     <ul id="users"></ul>
+    <p class="tip">Kliknij osobę, aby napisać do niej prywatnie.</p>
   </aside>
   <main>
     <header><b id="title"></b><span id="status">łączenie…</span></header>
     <div id="log"></div>
+    <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
     <form class="send" id="send">
+      <button type="button" class="icon" id="emojiBtn" title="Emotki" aria-label="Emotki">😊</button>
+      <button type="button" class="icon" id="photoBtn" title="Wyślij zdjęcie" aria-label="Wyślij zdjęcie">📷</button>
+      <input type="file" id="file" accept="image/*" hidden>
+      <select id="to" title="Do kogo" aria-label="Do kogo"><option value="">Do: wszyscy</option></select>
       <input id="text" placeholder="Napisz wiadomość…" autocomplete="off" maxlength="2000">
       <button>Wyślij</button>
+      <div id="uploading">Wysyłanie zdjęcia…</div>
     </form>
   </main>
 </div>
 
+<div id="viewer"><img alt="Powiększone zdjęcie"></div>
+
 <script>
 const $ = id => document.getElementById(id);
-let nick, room;
+let nick, room, users = [];
 
-const saved = JSON.parse(localStorage.getItem("komunikator") || "{}");
-if (saved.nick) $("nick").value = saved.nick;
-if (saved.room) $("room").value = saved.room;
+const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
+               "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
+               "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
+
+try {
+  const saved = JSON.parse(localStorage.getItem("komunikator") || "{}");
+  if (saved.nick) $("nick").value = saved.nick;
+  if (saved.room) $("room").value = saved.room;
+} catch {}
 
 $("login").onsubmit = e => {
   e.preventDefault();
   nick = $("nick").value.trim();
   room = $("room").value.trim() || "ogolny";
   if (!nick) return;
-  localStorage.setItem("komunikator", JSON.stringify({ nick, room }));
+  try { localStorage.setItem("komunikator", JSON.stringify({ nick, room })); } catch {}
   $("login").style.display = "none";
   $("app").style.display = "flex";
   $("title").textContent = "# " + room;
@@ -107,23 +156,48 @@ function fmt(ts) {
   return new Date(ts * 1000).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 }
 
+const onlyEmoji = s => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,12}$/u.test(s)
+                       && /\p{Extended_Pictographic}/u.test(s);
+
 function addMessage(m) {
   const log = $("log");
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const mine = m.nick === nick;
   const el = document.createElement("div");
-  el.className = "msg" + (m.nick === nick ? " mine" : "");
+  el.className = "msg" + (mine ? " mine" : "") + (m.to ? " dm" : "");
+
   const who = document.createElement("div");
   who.className = "who";
-  who.textContent = m.nick === nick ? "" : m.nick;
+  if (m.to) {
+    const b = document.createElement("b");
+    b.textContent = mine ? `prywatnie do ${m.to}` : `prywatnie od ${m.nick}`;
+    who.appendChild(b);
+  } else if (!mine) {
+    who.append(m.nick);
+  }
   const time = document.createElement("time");
   time.textContent = fmt(m.ts);
   who.appendChild(time);
+
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = m.text;
+  if (m.image && /^data:image\/(jpeg|png|webp|gif);base64,/.test(m.image)) {
+    bubble.classList.add("photo");
+    const img = document.createElement("img");
+    img.src = m.image;
+    img.alt = "Zdjęcie od " + m.nick;
+    img.onload = () => { if (atBottom || mine) log.scrollTop = log.scrollHeight; };
+    bubble.appendChild(img);
+  }
+  if (m.text) {
+    if (!m.image && onlyEmoji(m.text)) bubble.classList.add("big");
+    const span = document.createElement("span");
+    span.textContent = m.text;
+    bubble.appendChild(span);
+  }
   el.append(who, bubble);
   log.appendChild(el);
-  if (atBottom || m.nick === nick) log.scrollTop = log.scrollHeight;
+  if (atBottom || mine) log.scrollTop = log.scrollHeight;
 }
 
 function addSystem(text) {
@@ -134,13 +208,36 @@ function addSystem(text) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
-function setUsers(users) {
-  $("users").replaceChildren(...users.map(u => {
+function setRecipient(name) {
+  $("to").value = name;
+  $("to").classList.toggle("private", !!name);
+  $("text").placeholder = name ? `Prywatnie do ${name}…` : "Napisz wiadomość…";
+  $("text").focus();
+}
+
+function setUsers(list) {
+  users = list;
+  $("users").replaceChildren(...list.map(u => {
     const li = document.createElement("li");
     li.textContent = u === nick ? u + " (ty)" : u;
+    if (u === nick) li.className = "me";
+    else {
+      const hint = document.createElement("span");
+      hint.className = "dm-hint";
+      hint.textContent = "✉";
+      li.appendChild(hint);
+      li.onclick = () => setRecipient(u);
+    }
     return li;
   }));
+  const current = $("to").value;
+  const others = list.filter(u => u !== nick);
+  $("to").replaceChildren(new Option("Do: wszyscy", ""), ...others.map(u => new Option("🔒 " + u, u)));
+  if (current && others.includes(current)) $("to").value = current;
+  else if (current) { setRecipient(""); addSystem(`${current} jest offline — piszesz znowu do wszystkich`); }
 }
+
+$("to").onchange = () => setRecipient($("to").value);
 
 function connect() {
   const es = new EventSource(`/events?room=${encodeURIComponent(room)}&nick=${encodeURIComponent(nick)}`);
@@ -155,18 +252,115 @@ function connect() {
   };
 }
 
+async function post(payload) {
+  try {
+    const r = await fetch("/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room, nick, to: $("to").value, ...payload }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      addSystem("Nie udało się wysłać: " + (err.error || r.status));
+    }
+    return r.ok;
+  } catch {
+    addSystem("Brak połączenia — wiadomość nie wysłana.");
+    return false;
+  }
+}
+
 $("send").onsubmit = async e => {
   e.preventDefault();
   const text = $("text").value.trim();
   if (!text) return;
   $("text").value = "";
-  const r = await fetch("/send", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ room, nick, text }),
-  });
-  if (!r.ok) addSystem("Nie udało się wysłać wiadomości.");
+  $("emojiPanel").classList.remove("open");
+  if (!await post({ text })) $("text").value = text;
 };
+
+/* ---------- Emotki ---------- */
+$("emojiPanel").replaceChildren(...EMOJI.map(em => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = em;
+  b.onclick = () => {
+    const t = $("text"), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
+    t.value = t.value.slice(0, s) + em + t.value.slice(en);
+    t.focus();
+    t.selectionStart = t.selectionEnd = s + em.length;
+  };
+  return b;
+}));
+$("emojiBtn").onclick = () => $("emojiPanel").classList.toggle("open");
+document.addEventListener("click", e => {
+  if (!e.target.closest("#emojiPanel, #emojiBtn")) $("emojiPanel").classList.remove("open");
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { $("emojiPanel").classList.remove("open"); $("viewer").classList.remove("open"); }
+});
+
+/* ---------- Zdjęcia ---------- */
+function loadImage(file) {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(); };
+    img.src = url;
+  });
+}
+
+async function compress(file) {
+  const img = await loadImage(file);
+  for (const [max, q] of [[1280, 0.82], [1024, 0.7], [800, 0.6], [600, 0.5]]) {
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const data = c.toDataURL("image/jpeg", q);
+    if (data.length < 1_100_000) return data;
+  }
+  throw new Error("too big");
+}
+
+async function sendPhoto(file) {
+  if (!file || !file.type.startsWith("image/")) return addSystem("To nie jest zdjęcie.");
+  $("uploading").style.display = "block";
+  try {
+    const image = await compress(file);
+    const text = $("text").value.trim();
+    if (await post({ image, text })) $("text").value = "";
+  } catch {
+    addSystem("Nie udało się przygotować zdjęcia.");
+  } finally {
+    $("uploading").style.display = "none";
+  }
+}
+
+$("photoBtn").onclick = () => $("file").click();
+$("file").onchange = () => { sendPhoto($("file").files[0]); $("file").value = ""; };
+$("text").addEventListener("paste", e => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (item) { e.preventDefault(); sendPhoto(item.getAsFile()); }
+});
+$("log").addEventListener("dragover", e => e.preventDefault());
+$("log").addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f) sendPhoto(f);
+});
+$("log").addEventListener("click", e => {
+  if (e.target.tagName === "IMG") {
+    $("viewer").querySelector("img").src = e.target.src;
+    $("viewer").classList.add("open");
+  }
+});
+$("viewer").onclick = () => $("viewer").classList.remove("open");
 </script>
 </body>
 </html>
