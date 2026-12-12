@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prosty komunikator: serwer HTTP + Server-Sent Events, tylko biblioteka standardowa.
 
-Funkcje: konta (nick + hasło), pokoje, lista online, wiadomości prywatne,
-zdjęcia, emotki (po stronie przeglądarki).
+Funkcje: konta (nick + hasło), własne pokoje z kodem dołączenia, lista online,
+wiadomości prywatne, zdjęcia, emotki (po stronie przeglądarki).
 
-Konta i sesje:
+Konta, sesje i pokoje:
   - jeśli ustawione są zmienne UPSTASH_REDIS_REST_URL i UPSTASH_REDIS_REST_TOKEN,
     trzymane są w bazie Upstash Redis (przetrwają restart i usypianie Rendera),
   - w przeciwnym razie w pliku accounts.json obok serwera (do testów lokalnych).
@@ -38,6 +38,9 @@ MIN_PASSWORD, MAX_PASSWORD = 6, 200
 SESSION_TTL = 30 * 24 * 3600   # 30 dni
 PBKDF2_ITER = 150_000
 COOKIE = "sid"
+CODE_RE = re.compile(r"^[A-Z0-9]{4,8}$")
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # bez 0/O, 1/I/L — łatwiej przepisać
+MAX_ROOMS_PER_USER = 30
 
 lock = threading.Lock()
 history = {}      # pokój -> lista wiadomości
@@ -228,6 +231,56 @@ def record(key):
         attempts.setdefault(key, []).append(time.time())
 
 
+# ---------------------------------------------------------------- pokoje
+
+rooms_lock = threading.RLock()   # serializuje zmiany pokoi (jeden proces serwera)
+room_cache = {}                  # kod -> rekord pokoju albo None
+
+
+def norm_code(code):
+    return re.sub(r"[\s\-]", "", str(code or "")).upper()[:12]
+
+
+def get_room(code):
+    with rooms_lock:
+        if code not in room_cache:
+            raw = store.get("room:" + code)
+            room_cache[code] = json.loads(raw) if raw else None
+        return room_cache[code]
+
+
+def save_room(room):
+    store.set("room:" + room["code"], json.dumps(room))
+    room_cache[room["code"]] = room
+
+
+def user_room_codes(nick):
+    raw = store.get("myrooms:" + nick.lower())
+    return json.loads(raw) if raw else []
+
+
+def set_user_room_codes(nick, codes):
+    store.set("myrooms:" + nick.lower(), json.dumps(codes))
+
+
+def public_room(room):
+    return {"code": room["code"], "name": room["name"], "owner": room["owner"],
+            "members": len(room["members"])}
+
+
+def is_member(code, nick):
+    room = get_room(code)
+    return bool(room) and nick in room["members"]
+
+
+def kick(code, nick=None):
+    """Zamyka strumienie danej osoby (albo wszystkich) w pokoju."""
+    with lock:
+        for n, q in clients.get(code, {}).values():
+            if nick is None or n == nick:
+                q.put(None)
+
+
 # ---------------------------------------------------------------- czat
 
 def room_users(room):
@@ -317,6 +370,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif url.path == "/rooms":
+                self.handle_rooms()
             elif url.path == "/me":
                 nick = self.current_nick()
                 if nick:
@@ -334,7 +389,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         routes = {"/send": self.handle_send, "/login": self.handle_login,
-                  "/register": self.handle_register, "/logout": self.handle_logout}
+                  "/register": self.handle_register, "/logout": self.handle_logout,
+                  "/rooms/create": self.handle_room_create, "/rooms/join": self.handle_room_join,
+                  "/rooms/leave": self.handle_room_leave}
         if path not in routes:
             return self.send_json(404, {"error": "not found"})
         data = self.read_json()
@@ -385,13 +442,102 @@ class Handler(BaseHTTPRequestHandler):
         end_session(self.token())
         self.send_json(200, {"ok": True}, cookie=self.cookie_header("", 0))
 
+    # --- pokoje
+
+    def handle_rooms(self):
+        nick = self.current_nick()
+        if not nick:
+            return self.send_json(401, {"error": "niezalogowany"})
+        with rooms_lock:
+            rooms = [get_room(c) for c in user_room_codes(nick)]
+        self.send_json(200, {"rooms": [public_room(r) for r in rooms if r and nick in r["members"]]})
+
+    def handle_room_create(self, data):
+        nick = self.current_nick()
+        if not nick:
+            return self.send_json(401, {"error": "zaloguj się ponownie"})
+        name = clean(data.get("name"), 40)
+        code = norm_code(data.get("code"))
+        if not name:
+            return self.send_json(400, {"error": "podaj nazwę pokoju"})
+        if code and not CODE_RE.match(code):
+            return self.send_json(400, {"error": "kod: 4–8 znaków, tylko litery A–Z i cyfry"})
+        if too_many("create:" + nick.lower(), 10, 3600):
+            return self.send_json(429, {"error": "za dużo nowych pokoi — spróbuj za godzinę"})
+        with rooms_lock:
+            codes = user_room_codes(nick)
+            if len(codes) >= MAX_ROOMS_PER_USER:
+                return self.send_json(400, {"error": f"możesz mieć najwyżej {MAX_ROOMS_PER_USER} pokoi"})
+            room = {"name": name, "owner": nick, "members": [nick], "created": time.time()}
+            for _ in range(1 if code else 10):
+                room["code"] = code or "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+                if store.set("room:" + room["code"], json.dumps(room), only_new=True):
+                    break
+            else:
+                msg = "ten kod jest już zajęty — wybierz inny" if code else "spróbuj jeszcze raz"
+                return self.send_json(409, {"error": msg})
+            room_cache[room["code"]] = room
+            set_user_room_codes(nick, [room["code"]] + codes)
+        record("create:" + nick.lower())
+        self.send_json(200, {"room": public_room(room)})
+
+    def handle_room_join(self, data):
+        nick = self.current_nick()
+        if not nick:
+            return self.send_json(401, {"error": "zaloguj się ponownie"})
+        code = norm_code(data.get("code"))
+        if too_many("join:" + nick.lower(), 20, 900):
+            return self.send_json(429, {"error": "za dużo prób — odczekaj 15 minut"})
+        with rooms_lock:
+            room = get_room(code) if CODE_RE.match(code) else None
+            if not room:
+                record("join:" + nick.lower())
+                return self.send_json(404, {"error": "nie ma pokoju z takim kodem"})
+            codes = user_room_codes(nick)
+            if nick not in room["members"]:
+                if len(codes) >= MAX_ROOMS_PER_USER:
+                    return self.send_json(400, {"error": f"możesz mieć najwyżej {MAX_ROOMS_PER_USER} pokoi"})
+                room = dict(room, members=room["members"] + [nick])
+                save_room(room)
+            if code not in codes:
+                set_user_room_codes(nick, [code] + codes)
+        self.send_json(200, {"room": public_room(room)})
+
+    def handle_room_leave(self, data):
+        """Właściciel usuwa pokój, pozostali z niego wychodzą."""
+        nick = self.current_nick()
+        if not nick:
+            return self.send_json(401, {"error": "zaloguj się ponownie"})
+        code = norm_code(data.get("code"))
+        with rooms_lock:
+            room = get_room(code) if CODE_RE.match(code) else None
+            if not room or nick not in room["members"]:
+                set_user_room_codes(nick, [c for c in user_room_codes(nick) if c != code])
+                return self.send_json(200, {"ok": True})
+            if room["owner"] == nick:
+                for member in room["members"]:
+                    set_user_room_codes(member, [c for c in user_room_codes(member) if c != code])
+                store.delete("room:" + code)
+                room_cache[code] = None
+                with lock:
+                    broadcast(code, {"type": "deleted", "nick": nick, "ts": time.time()})
+                    history.pop(code, None)
+                kick(code)
+                return self.send_json(200, {"ok": True, "deleted": True})
+            save_room(dict(room, members=[m for m in room["members"] if m != nick]))
+            set_user_room_codes(nick, [c for c in user_room_codes(nick) if c != code])
+        kick(code, nick)
+        self.send_json(200, {"ok": True})
+
     # --- wiadomości
 
     def handle_send(self, data):
         nick = self.current_nick()
         if not nick:
             return self.send_json(401, {"error": "zaloguj się ponownie"})
-        room = clean(data.get("room"), 40) or "ogolny"
+        room = norm_code(data.get("room"))
+        if not is_member(room, nick):
+            return self.send_json(403, {"error": "nie należysz do tego pokoju"})
         text = clean(data.get("text"), 2000)
         to = clean(data.get("to"), 30) or None
         image = data.get("image") or None
@@ -403,10 +549,11 @@ class Handler(BaseHTTPRequestHandler):
         if to and to.lower() == nick.lower():
             to = None
         if to:
-            acct = get_account(to)
-            if not acct:
-                return self.send_json(400, {"error": f"nie ma konta „{to}”"})
-            to = acct["nick"]
+            members = get_room(room)["members"]
+            match = next((m for m in members if m.lower() == to.lower()), None)
+            if not match:
+                return self.send_json(400, {"error": f"{to} nie należy do tego pokoju"})
+            to = match
         event = {"type": "message", "nick": nick, "text": text, "ts": time.time()}
         if to:
             event["to"] = to
@@ -421,7 +568,9 @@ class Handler(BaseHTTPRequestHandler):
         nick = self.current_nick()
         if not nick:
             return self.send_json(401, {"error": "niezalogowany"})
-        room = clean(qs.get("room", [""])[0], 40) or "ogolny"
+        room = norm_code(qs.get("room", [""])[0])
+        if not is_member(room, nick):
+            return self.send_json(403, {"error": "nie należysz do tego pokoju"})
 
         q = queue.Queue()
         with lock:
@@ -437,6 +586,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.send_header("X-Accel-Buffering", "no")  # bez buforowania przez proxy hostingu
         self.end_headers()
+        self.close_connection = True   # strumień nie ma długości — kończy go zamknięcie połączenia
 
         def emit(event):
             self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
@@ -447,8 +597,14 @@ class Handler(BaseHTTPRequestHandler):
             emit({"type": "history", "messages": backlog})
             while True:
                 try:
-                    emit(q.get(timeout=15))
+                    event = q.get(timeout=15)
                 except queue.Empty:
+                    event = False
+                if event is None:      # wyrzucony z pokoju albo pokój usunięty
+                    break
+                if event:
+                    emit(event)
+                else:
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):

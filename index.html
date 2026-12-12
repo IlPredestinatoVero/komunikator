@@ -34,11 +34,42 @@
   .login button { width: 100%; margin-top: 18px; }
   .login button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); margin-top: 8px; }
   .login .err { color: #dc2626; font-size: 14px; margin: 12px 0 0; min-height: 1em; }
-  .login .who-am-i { margin: 0 0 6px; }
   .login .switch { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
   .login .switch a { color: var(--accent); cursor: pointer; }
   [hidden] { display: none !important; }
   header .right { display: flex; align-items: center; gap: 12px; }
+  .lobby { margin: auto; width: min(560px, 94vw); padding: 24px 0; max-height: 100%; overflow-y: auto; }
+  .lobby .top { display: flex; justify-content: space-between; align-items: center; margin: 0 4px 16px; }
+  .lobby .top h1 { font-size: 22px; margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .card .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .card .row input { flex: 1 1 140px; min-width: 0; }
+  .card .err { color: #dc2626; font-size: 14px; margin: 8px 0 0; }
+  .card .err:empty { display: none; }
+  .code-input { text-transform: uppercase; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; }
+  .code-input::placeholder { text-transform: none; letter-spacing: normal; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #roomList { list-style: none; margin: 8px 0 0; padding: 0; }
+  #roomList li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 -12px; border-radius: 10px; cursor: pointer; }
+  #roomList li:hover { background: var(--other); }
+  #roomList .rname { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #roomList .rmeta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #roomList .empty { cursor: default; color: var(--muted); }
+  #roomList .empty:hover { background: none; }
+  .ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
+  .ghost:hover { background: var(--other); }
+  .ghost.danger:hover { color: #dc2626; border-color: #dc2626; }
+  .code-chip { font-family: ui-monospace, Menlo, monospace; letter-spacing: .12em; font-size: 13px; font-weight: 600;
+               background: var(--other); color: var(--text); padding: 4px 8px; border-radius: 8px; }
+  header .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  header .left b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #myRooms li { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #myRooms li:hover { background: var(--other); }
+  #myRooms li.current { background: var(--other); font-weight: 600; }
+  aside .ghost { width: 100%; margin-bottom: 20px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+           padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 20; }
   header .logout { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 5px 10px; font-size: 13px; font-weight: 500; }
   .app { display: none; flex: 1; min-width: 0; }
   aside { width: 220px; border-right: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; }
@@ -90,6 +121,7 @@
     aside { display: none; } .msg { max-width: 85%; }
     #emojiPanel { grid-template-columns: repeat(7, 40px); }
     #to { max-width: 120px; }
+    header { padding: 10px 12px; } #status { display: none; }
   }
 </style>
 </head>
@@ -104,27 +136,63 @@
     <label for="password">Hasło</label>
     <input id="password" type="password" maxlength="200" autocomplete="current-password">
   </div>
-  <div id="loggedAs" hidden>
-    <p class="who-am-i">Zalogowany jako <b id="meNick"></b></p>
-  </div>
-  <label for="room">Pokój</label>
-  <input id="room" maxlength="40" value="ogolny">
   <p class="err" id="authErr" role="alert"></p>
   <button id="mainBtn">Zaloguj się</button>
-  <button type="button" class="secondary" id="logoutBtn" hidden>Wyloguj</button>
   <span class="switch" id="switchMode"></span>
 </form>
 
+<div class="lobby" id="lobby" hidden>
+  <div class="top">
+    <h1>Cześć, <span id="meNick"></span></h1>
+    <button type="button" class="ghost" id="logoutBtn">Wyloguj</button>
+  </div>
+  <div class="card">
+    <h2>Twoje pokoje</h2>
+    <p class="err" id="lobbyMsg" role="alert"></p>
+    <ul id="roomList"></ul>
+  </div>
+  <form class="card" id="joinForm">
+    <h2>Dołącz kodem</h2>
+    <p class="hint">Wpisz kod, który dostałeś od znajomego.</p>
+    <div class="row">
+      <input id="joinCode" class="code-input" maxlength="12" placeholder="np. K7QM2X" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju">
+      <button>Dołącz</button>
+    </div>
+    <p class="err" id="joinErr" role="alert"></p>
+  </form>
+  <form class="card" id="createForm">
+    <h2>Utwórz pokój</h2>
+    <p class="hint">Kod możesz wymyślić sam (4–8 liter lub cyfr) albo zostawić puste — wylosuję.</p>
+    <div class="row">
+      <input id="roomName" maxlength="40" placeholder="Nazwa pokoju" autocomplete="off" aria-label="Nazwa pokoju">
+      <input id="roomCode" class="code-input" maxlength="8" placeholder="Kod (opcjonalnie)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Kod pokoju" style="flex-basis:120px">
+      <button>Utwórz</button>
+    </div>
+    <p class="err" id="createErr" role="alert"></p>
+  </form>
+</div>
+
 <div class="app" id="app">
   <aside>
-    <h2>Pokój</h2>
-    <ul><li id="roomName"></li></ul>
+    <h2>Twoje pokoje</h2>
+    <ul id="myRooms"></ul>
+    <button type="button" class="ghost" id="toLobby2">+ Utwórz / dołącz</button>
     <h2>Online</h2>
     <ul id="users"></ul>
     <p class="tip">Kliknij osobę, aby napisać do niej prywatnie.</p>
   </aside>
   <main>
-    <header><b id="title"></b><span class="right"><span id="status">łączenie…</span><button type="button" class="logout" id="logoutTop">Wyloguj</button></span></header>
+    <header>
+      <span class="left">
+        <button type="button" class="ghost" id="toLobby" title="Wszystkie pokoje" aria-label="Wszystkie pokoje">←</button>
+        <b id="title"></b>
+        <span class="code-chip" id="codeChip" title="Kod pokoju"></span>
+      </span>
+      <span class="right">
+        <span id="status">łączenie…</span>
+        <button type="button" class="ghost" id="copyLink" title="Skopiuj link do pokoju">🔗 Zaproś</button>
+      </span>
+    </header>
     <div id="log"></div>
     <div id="emojiPanel" role="dialog" aria-label="Emotki"></div>
     <form class="send" id="send">
@@ -143,17 +211,19 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let nick, room, users = [], es = null, mode = "login";
+let nick, room, rooms = [], users = [], es = null, mode = "login";
 
 const EMOJI = ("😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 🙃 😢 😭 😡 🥺 😴 🤯 🥳 😇 🤗 🙄 😬 🤐 " +
                "👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 💔 🔥 ✨ 🎉 💯 ✅ ❌ ⭐ " +
                "☕ 🍕 🍺 🎂 ⚽ 🎮 🎵 🚗 ☀️ 🌧️ 🐶 🐱").split(" ");
 
-try {
-  const saved = JSON.parse(localStorage.getItem("komunikator") || "{}");
-  if (saved.nick) $("nick").value = saved.nick;
-  if (saved.room) $("room").value = saved.room;
-} catch {}
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem("komunikator") || "{}"); } catch {}
+if (saved.nick) $("nick").value = saved.nick;
+const remember = () => { try { localStorage.setItem("komunikator", JSON.stringify(saved)); } catch {} };
+// kod z linku zaproszenia: ...?kod=K7QM2X
+let inviteCode = (new URLSearchParams(location.search).get("kod") || "").toUpperCase();
+if (inviteCode) history.replaceState(null, "", location.pathname);
 
 /* ---------- Logowanie ---------- */
 function setMode(m) {
@@ -171,19 +241,22 @@ function setMode(m) {
   $("switchMode").appendChild(a);
 }
 
-function showLogin(loggedNick) {
-  if (es) { es.close(); es = null; }
-  nick = loggedNick || null;
-  $("app").style.display = "none";
-  $("login").hidden = false;
-  $("authFields").hidden = !!nick;
-  $("loggedAs").hidden = !nick;
-  $("logoutBtn").hidden = !nick;
-  $("switchMode").hidden = !!nick;
-  $("meNick").textContent = nick || "";
-  $("authErr").textContent = "";
-  if (nick) { $("mainBtn").textContent = "Dołącz"; $("room").focus(); }
-  else { setMode(mode); $("password").value = ""; ($("nick").value ? $("password") : $("nick")).focus(); }
+function closeStream() { if (es) { es.close(); es = null; } }
+
+function show(view) {
+  $("login").hidden = view !== "login";
+  $("lobby").hidden = view !== "lobby";
+  $("app").style.display = view === "app" ? "flex" : "none";
+}
+
+function showLogin() {
+  closeStream();
+  nick = null; room = null;
+  show("login");
+  $("authErr").textContent = inviteCode ? "Zaloguj się albo załóż konto, żeby dołączyć do pokoju." : "";
+  setMode(mode);
+  $("password").value = "";
+  ($("nick").value ? $("password") : $("nick")).focus();
 }
 
 async function api(path, body) {
@@ -193,34 +266,20 @@ async function api(path, body) {
     body: JSON.stringify(body || {}),
   });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && !["/login", "/register"].includes(path)) { showLogin(); }
   return { ok: r.ok, status: r.status, data };
-}
-
-function enterChat() {
-  room = $("room").value.trim() || "ogolny";
-  try { localStorage.setItem("komunikator", JSON.stringify({ nick, room })); } catch {}
-  $("login").hidden = true;
-  $("app").style.display = "flex";
-  $("title").textContent = "# " + room;
-  $("roomName").textContent = room;
-  document.title = room + " — Komunikator";
-  $("log").replaceChildren();
-  connect();
-  $("text").focus();
 }
 
 $("login").onsubmit = async e => {
   e.preventDefault();
-  if (nick) return enterChat();
   const body = { nick: $("nick").value.trim(), password: $("password").value };
   if (!body.nick || !body.password) { $("authErr").textContent = "Podaj nick i hasło."; return; }
   $("mainBtn").disabled = true;
   try {
     const r = await api(mode === "register" ? "/register" : "/login", body);
     if (!r.ok) { $("authErr").textContent = r.data.error || "Błąd " + r.status; return; }
-    nick = r.data.nick;
     $("password").value = "";
-    enterChat();
+    await afterLogin(r.data.nick);
   } catch {
     $("authErr").textContent = "Brak połączenia z serwerem.";
   } finally {
@@ -229,18 +288,168 @@ $("login").onsubmit = async e => {
 };
 
 async function logout() {
+  closeStream();
   try { await api("/logout"); } catch {}
-  showLogin(null);
+  showLogin();
 }
 $("logoutBtn").onclick = logout;
-$("logoutTop").onclick = logout;
+
+async function afterLogin(who) {
+  nick = who;
+  saved.nick = nick; remember();
+  $("meNick").textContent = nick;
+  await loadRooms();
+  if (inviteCode) {
+    const code = inviteCode; inviteCode = "";
+    return joinRoom(code);
+  }
+  const last = rooms.find(r => r.code === saved.room);
+  if (last) enterRoom(last); else showLobby();
+}
+
+/* ---------- Pokoje ---------- */
+async function loadRooms() {
+  try {
+    const r = await fetch("/rooms");
+    if (r.status === 401) return showLogin();
+    if (r.ok) rooms = (await r.json()).rooms;
+  } catch {}
+  renderRooms();
+}
+
+function renderRooms() {
+  const items = rooms.map(rm => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "rname";
+    name.textContent = rm.name;
+    const meta = document.createElement("span");
+    meta.className = "rmeta";
+    meta.textContent = `${rm.code} · ${rm.members} os.` + (rm.owner === nick ? " · twój" : "");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ghost danger";
+    btn.textContent = rm.owner === nick ? "Usuń" : "Opuść";
+    btn.onclick = e => { e.stopPropagation(); leaveRoom(rm); };
+    li.append(name, meta, btn);
+    li.onclick = () => enterRoom(rm);
+    return li;
+  });
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Nie masz jeszcze pokoi — utwórz własny albo dołącz kodem.";
+    items.push(li);
+  }
+  $("roomList").replaceChildren(...items);
+  $("myRooms").replaceChildren(...rooms.map(rm => {
+    const li = document.createElement("li");
+    li.textContent = rm.name;
+    li.title = rm.code;
+    if (room && rm.code === room.code) li.className = "current";
+    li.onclick = () => { if (!room || rm.code !== room.code) enterRoom(rm); };
+    return li;
+  }));
+}
+
+function showLobby(msg) {
+  closeStream();
+  room = null;
+  show("lobby");
+  document.title = "Komunikator";
+  $("lobbyMsg").textContent = msg || "";
+  ["joinErr", "createErr"].forEach(id => $(id).textContent = "");
+  renderRooms();
+  loadRooms();
+}
+$("toLobby").onclick = () => showLobby();
+$("toLobby2").onclick = () => showLobby();
+
+async function joinRoom(code) {
+  $("joinErr").textContent = "";
+  const r = await api("/rooms/join", { code });
+  if (!r.ok) {
+    if (r.status === 401) return;
+    showLobby();
+    $("joinCode").value = code;
+    $("joinErr").textContent = r.data.error || "Błąd " + r.status;
+    return;
+  }
+  $("joinCode").value = "";
+  if (!rooms.some(x => x.code === r.data.room.code)) rooms.unshift(r.data.room);
+  enterRoom(r.data.room);
+}
+
+$("joinForm").onsubmit = e => {
+  e.preventDefault();
+  const code = $("joinCode").value.replace(/[\s-]/g, "").toUpperCase();
+  if (!code) { $("joinErr").textContent = "Wpisz kod pokoju."; return; }
+  joinRoom(code);
+};
+
+$("createForm").onsubmit = async e => {
+  e.preventDefault();
+  $("createErr").textContent = "";
+  const name = $("roomName").value.trim();
+  const code = $("roomCode").value.replace(/[\s-]/g, "").toUpperCase();
+  if (!name) { $("createErr").textContent = "Podaj nazwę pokoju."; return; }
+  const r = await api("/rooms/create", { name, code });
+  if (!r.ok) { if (r.status !== 401) $("createErr").textContent = r.data.error || "Błąd " + r.status; return; }
+  $("roomName").value = ""; $("roomCode").value = "";
+  rooms.unshift(r.data.room);
+  enterRoom(r.data.room);
+  toast(`Pokój utworzony. Kod: ${r.data.room.code}`);
+};
+
+async function leaveRoom(rm) {
+  const own = rm.owner === nick;
+  const q = own ? `Usunąć pokój „${rm.name}”? Zniknie dla wszystkich ${rm.members} osób.`
+                : `Opuścić pokój „${rm.name}”? Wrócisz tylko z kodem ${rm.code}.`;
+  if (!confirm(q)) return;
+  const r = await api("/rooms/leave", { code: rm.code });
+  if (!r.ok) { $("lobbyMsg").textContent = r.data.error || "Błąd " + r.status; return; }
+  rooms = rooms.filter(x => x.code !== rm.code);
+  if (saved.room === rm.code) { delete saved.room; remember(); }
+  showLobby();
+}
+
+function enterRoom(rm) {
+  room = rm;
+  saved.room = rm.code; remember();
+  show("app");
+  $("title").textContent = rm.name;
+  $("codeChip").textContent = rm.code;
+  document.title = rm.name + " — Komunikator";
+  $("log").replaceChildren();
+  setRecipient("");
+  setUsers([]);
+  renderRooms();
+  connect();
+  $("text").focus();
+}
+
+const inviteLink = () => `${location.origin}/?kod=${room.code}`;
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch { prompt("Skopiuj:", text); }
+}
+$("codeChip").onclick = () => copy(room.code, "Skopiowano kod " + room.code);
+$("copyLink").onclick = () => copy(inviteLink(), "Skopiowano link — wyślij go znajomym");
+
+function toast(text) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
 
 (async () => {
   try {
     const r = await fetch("/me");
-    if (r.ok) { nick = (await r.json()).nick; return enterChat(); }
+    if (r.ok) return afterLogin((await r.json()).nick);
   } catch {}
-  showLogin(null);
+  showLogin();
 })();
 
 function fmt(ts) {
@@ -331,14 +540,20 @@ function setUsers(list) {
 $("to").onchange = () => setRecipient($("to").value);
 
 function connect() {
-  if (es) es.close();
-  es = new EventSource(`/events?room=${encodeURIComponent(room)}`);
+  closeStream();
+  const current = room;
+  const stream = es = new EventSource(`/events?room=${encodeURIComponent(current.code)}`);
   es.onopen = () => $("status").textContent = "połączono";
   es.onerror = async () => {
+    if (es !== stream) return;
     $("status").textContent = "rozłączono — ponawiam…";
     try {
-      const r = await fetch("/me");
-      if (r.status === 401) showLogin(null);
+      const r = await fetch("/rooms");
+      if (r.status === 401) return showLogin();
+      if (!r.ok) return;
+      rooms = (await r.json()).rooms;
+      if (es === stream && !rooms.some(x => x.code === current.code)) showLobby(`Nie należysz już do pokoju „${current.name}”.`);
+      else if (es === stream && stream.readyState === EventSource.CLOSED) setTimeout(() => { if (es === stream) connect(); }, 2000);
     } catch {}
   };
   es.onmessage = e => {
@@ -346,6 +561,10 @@ function connect() {
     if (ev.type === "history") { $("log").replaceChildren(); ev.messages.forEach(addMessage); }
     else if (ev.type === "message") addMessage(ev);
     else if (ev.type === "join") { setUsers(ev.users); if (ev.nick !== nick) addSystem(`${ev.nick} dołączył(a)`); }
+    else if (ev.type === "deleted") {
+      rooms = rooms.filter(x => x.code !== current.code);
+      if (ev.nick !== nick) showLobby(`Pokój „${current.name}” został usunięty przez właściciela.`);
+    }
     else if (ev.type === "leave") { setUsers(ev.users); addSystem(`${ev.nick} wyszedł/wyszła`); }
   };
 }
@@ -355,9 +574,9 @@ async function post(payload) {
     const r = await fetch("/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room, to: $("to").value, ...payload }),
+      body: JSON.stringify({ room: room.code, to: $("to").value, ...payload }),
     });
-    if (r.status === 401) { showLogin(null); return false; }
+    if (r.status === 401) { showLogin(); return false; }
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
       addSystem("Nie udało się wysłać: " + (err.error || r.status));
