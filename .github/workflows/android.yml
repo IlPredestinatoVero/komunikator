@@ -1,0 +1,47 @@
+# Buduje aplikację Messaggio na Androida (niepodpisany APK) i wrzuca ją do
+# wydania "android-build". Podpisanie odbywa się poza GitHubem — klucz
+# nie trafia do repozytorium.
+name: Aplikacja Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/android"]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Budowanie APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Wrzucenie do wydania android-build
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-build >/dev/null 2>&1 || \
+            gh release create android-build --prerelease --title "Android — niepodpisany build" \
+              --notes "Plik roboczy do podpisania. Aplikację do zainstalowania pobierzesz ze strony Messaggio."
+          files="android/build.log"
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ -f "$apk" ]; then cp "$apk" messaggio-unsigned.apk; files="$files messaggio-unsigned.apk"; fi
+          gh release upload android-build $files --clobber

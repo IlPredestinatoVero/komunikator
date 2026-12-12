@@ -1,0 +1,47 @@
+// Messaggio na Androida — Trusted Web Activity: strona otwierana przez Chrome
+// na pełnym ekranie, bez paska adresu (o ile /.well-known/assetlinks.json na
+// serwerze zgadza się z kluczem, którym podpisano APK).
+plugins {
+    id 'com.android.application'
+}
+
+def site = 'messaggio-kk7n.onrender.com'
+
+android {
+    namespace 'app.messaggio.android'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.messaggio.android'
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+
+        manifestPlaceholders = [host: site, launchUrl: "https://${site}/"]
+        resValue 'string', 'app_name', 'Messaggio'
+        resValue 'string', 'provider_authority', 'app.messaggio.android.fileprovider'
+        resValue 'string', 'asset_statements',
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": { \\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${site}\\\" } }]"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
