@@ -1114,12 +1114,15 @@ class Handler(BaseHTTPRequestHandler):
             changes["wallpaper"] = data["wallpaper"]
         if not changes:
             return self.send_json(400, {"error": "nic do zmiany"})
+        if too_many("style:" + nick.lower(), 30, 600):
+            return self.send_json(429, {"error": "za dużo zmian wyglądu — odczekaj chwilę"})
         with data_lock:
             room = get_room(rid)
-            if not room or room["dm"] or room["owner"] != nick:
-                return self.send_json(403, {"error": "wygląd pokoju może zmienić tylko właściciel"})
+            if not can_access(room, nick):     # każdy członek pokoju i każda osoba w prywatnej rozmowie
+                return self.send_json(403, {"error": "nie należysz do tej rozmowy"})
             room = dict(room, **changes)
             save_room(room)
+        record("style:" + nick.lower())
         send_to(set(room["members"]), {"type": "room_update", "room": public_room(room),
                                        "members": member_list(room), "recolored": nick if "color" in changes else None,
                                        "rewalled": nick if "wallpaper" in changes else None})

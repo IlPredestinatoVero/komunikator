@@ -740,18 +740,23 @@ function applyTheme(color) {
 }
 function themeAccent(color) { return (ROOM_THEMES[color] || ROOM_THEMES.violet)[ui.theme === "light" ? 0 : 2]; }
 
+let roomStyle = { color: "violet", wallpaper: "dots" };   // wygląd otwartej rozmowy
+function setRoomStyle(style) {
+  roomStyle = { color: style.color || "violet", wallpaper: style.wallpaper || "dots" };
+  applyTheme(roomStyle.color);
+  $("wall").dataset.wall = roomStyle.wallpaper;
+}
 function renderColorPicker() {
-  const room = current && !current.dm && rooms.find(r => r.id === current.id);
-  const own = room && room.owner === me;
-  $("colorBtn").hidden = !own;
-  $("colorBtn").title = "Kolor i tapeta pokoju";
-  if (!own) $("colorPicker").hidden = true;
+  $("colorBtn").hidden = !current;          // każdy w rozmowie może zmienić kolor i tapetę
+  $("colorBtn").title = current && current.dm ? "Kolor i tapeta rozmowy" : "Kolor i tapeta pokoju";
+  if (!current) $("colorPicker").hidden = true;
 }
 $("colorBtn").onclick = e => {
   e.stopPropagation();
   const picker = $("colorPicker");
   if (!picker.hidden) { picker.hidden = true; return; }
-  const room = rooms.find(r => r.id === current.id);
+  const room = { id: current.id, ...roomStyle };
+  const what = current.dm ? "rozmowy" : "pokoju";
   const walls = el("div", "walls");
   for (const [key, name] of [["none", "Bez tapety"], ["dots", "Kropki"], ["grid", "Siatka"], ["waves", "Fale"], ["stripes", "Paski"], ["stars", "Gwiazdki"]]) {
     const w = el("button", "wall-swatch" + ((room.wallpaper || "dots") === key ? " sel" : ""));
@@ -765,7 +770,7 @@ $("colorBtn").onclick = e => {
     };
     walls.append(w);
   }
-  picker.replaceChildren(el("div", "title", "Kolor pokoju"), ...Object.entries(ROOM_THEMES).map(([key, [a, b, c, name]]) => {
+  picker.replaceChildren(el("div", "title", "Kolor " + what), ...Object.entries(ROOM_THEMES).map(([key, [a, b, c, name]]) => {
     const btn = el("button", key === (room.color || "violet") ? "sel" : "");
     btn.type = "button"; btn.title = name; btn.setAttribute("aria-label", name);
     btn.style.background = `linear-gradient(135deg, ${a}, ${b})`; btn.style.color = c;
@@ -1163,7 +1168,7 @@ function renderMembers() {
 function setRecipient(name, quiet) {
   $("to").value = name;
   $("to").classList.toggle("private", !!name);
-  $("text").placeholder = name ? `Prywatnie do ${name}…` : current && current.dm ? `Napisz do ${current.friend}…` : "Napisz wiadomość…";
+  $("text").placeholder = name ? `Prywatnie do ${name}…` : "Napisz wiadomość…";
   if (!quiet) $("text").focus();
 }
 $("to").onchange = () => setRecipient($("to").value);
@@ -1279,9 +1284,7 @@ async function openChat(target) {
   $("copyLink").hidden = target.dm;
   $("to").hidden = target.dm;
   $("codeChip").textContent = target.code || "";
-  const roomInfo = rooms.find(r => r.id === target.id) || {};
-  applyTheme(target.dm ? "violet" : roomInfo.color);
-  $("wall").dataset.wall = target.dm ? "dots" : (roomInfo.wallpaper || "dots");
+  setRoomStyle(rooms.find(r => r.id === target.id) || {});
   renderColorPicker();
   document.title = target.name + " — Messaggio";
   clearLog("ładowanie…");
@@ -1307,6 +1310,7 @@ async function openChat(target) {
   if (current !== target) return;
   loading = false;
   members = data.members;
+  setRoomStyle(data.room);
   members.forEach(m => avatarVer[m.nick] = m.av);
   renderMembers();
   clearLog();
@@ -1633,10 +1637,10 @@ function handleEvent(ev) {
     if (i >= 0) rooms[i] = { ...rooms[i], ...ev.room };
     if (current && current.id === ev.room.id) {
       members = ev.members; members.forEach(m => avatarVer[m.nick] = m.av); renderMembers();
-      applyTheme(ev.room.color); renderColorPicker();
-      $("wall").dataset.wall = ev.room.wallpaper || "dots";
-      if (ev.rewalled) addSystem(`${ev.rewalled === me ? "Zmieniłeś(-aś)" : ev.rewalled + " zmienił(a)"} tapetę pokoju 🖼️`);
-      if (ev.recolored) addSystem(`${ev.recolored === me ? "Zmieniłeś(-aś)" : ev.recolored + " zmienił(a)"} kolor pokoju na: ${(ROOM_THEMES[ev.room.color] || [])[3] || ev.room.color} 🎨`);
+      setRoomStyle(ev.room); renderColorPicker();
+      const what = ev.room.dm ? "rozmowy" : "pokoju";
+      if (ev.rewalled) addSystem(`${ev.rewalled === me ? "Zmieniłeś(-aś)" : ev.rewalled + " zmienił(a)"} tapetę ${what} 🖼️`);
+      if (ev.recolored) addSystem(`${ev.recolored === me ? "Zmieniłeś(-aś)" : ev.recolored + " zmienił(a)"} kolor ${what} na: ${(ROOM_THEMES[ev.room.color] || [])[3] || ev.room.color} 🎨`);
       if (ev.joined) addSystem(`${ev.joined} dołączył(a) do pokoju 👋`);
       if (ev.left) addSystem(`${ev.left} opuścił(a) pokój`);
     }
